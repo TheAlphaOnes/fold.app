@@ -78,6 +78,9 @@ export default function HomeScreen() {
 
   const { settings, updateSetting } = useSettingsStore();
   const isFocused = useIsFocused();
+  // The profile is a layer over home, not a route, so home stays focused under it.
+  const profileOpen = useProfileVisibility((state) => state.open);
+  const [todayCentred, setTodayCentred] = useState(true);
 
   // The doodle reveal plays on home after the first memory kept on a day.
   useDoodleReveal();
@@ -251,6 +254,7 @@ export default function HomeScreen() {
   const settleActive = useCallback((offsetY: number) => {
     // Today's page is centred: no memory is active (the backdrop and audio rest).
     const onToday = timelineData.todayOffset !== null && offsetY < snapInterval / 2;
+    setTodayCentred(onToday);
     if (onToday) return;
     const spine = spineRef.current;
     if (spine.length === 0) return;
@@ -309,6 +313,7 @@ export default function HomeScreen() {
           <TodayDoodle
             width={width}
             height={snapInterval}
+            active={todayCentred && isFocused && !profileOpen}
             kept={kept}
             monthDays={monthDays}
             onOpen={() => {
@@ -340,7 +345,7 @@ export default function HomeScreen() {
         scrollY={scrollY}
       />
     );
-  }, [snapInterval, cardHeight, scrollY, width, kept, monthDays]);
+  }, [snapInterval, cardHeight, scrollY, width, kept, monthDays, todayCentred, isFocused, profileOpen]);
 
   return (
     // Clean background

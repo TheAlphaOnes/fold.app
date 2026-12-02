@@ -1,43 +1,37 @@
 /**
- * TodayDoodle — home's first page: today's doodle, set on the page itself,
- * not in a card. Today is not a memory yet, so it shouldn't wear a memory
- * card's frame.
- *
- *   not yet kept                  kept
- *   ┌──────────────────────┐      ┌──────────────────────┐
- *   │ TUE 17.11   No. 322 ?│      │ TUE 17.11      No. 322│
- *   │                      │      │                      │
- *   │      ( ghosted )     │      │      ( doodle )      │  full colour,
- *   │                      │      │                      │  gently boiling
- *   │ keep today with the  │      │       star anise     │
- *   │        key.          │      │ kept today · 07 this │
- *   │          ↓           │      │              month   │
- *   └──────────────────────┘      └──────────────────────┘
- *
- * The arrow points down at the orange key, the one place that keeps today;
- * there are no second and third capture buttons on the page. Keeping
- * anything earns the doodle (see DoodleReveal on home), and the earned page
- * opens it large in the spotlight.
+ * TodayDoodle — home's first page. Before anything is kept today it's a
+ * pile of old memories with today's blank sheet among them (PaperPile).
+ * Once something is, today's doodle lies on paper where the pile was, with
+ * its name and the month's count, and opens large in the spotlight.
  */
 
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
-import Svg, { Path } from 'react-native-svg';
+import Animated, { Easing, FadeIn, Keyframe, useReducedMotion } from 'react-native-reanimated';
 
-import { BalancedText } from '@/components/balanced-text';
+import { PaperPile } from '@/components/home/paper-pile';
 import { ThemedText } from '@/components/themed-text';
 import { Type } from '@/constants/theme';
 import { DayDoodle } from '@/doodles/day-doodle';
-import { doodleForDate, serialOf, slotOf } from '@/doodles/library';
+import { doodleForDate } from '@/doodles/library';
 import { useTheme } from '@/hooks/use-theme';
+import { usePile } from '@/hooks/use-pile';
+import { track } from '@/services/analytics';
 import { haptic } from '@/services/haptics';
+import { navigate } from '@/utils/navigation';
 
-const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+/** Today's sheet coming down onto the page: it falls, presses in, and settles askew. */
+const LAND = new Keyframe({
+  0: { opacity: 0, transform: [{ translateY: -90 }, { rotate: '7deg' }, { scale: 1.12 }] },
+  55: { opacity: 1, transform: [{ translateY: 0 }, { rotate: '-3deg' }, { scale: 0.97 }], easing: Easing.in(Easing.quad) },
+  100: { opacity: 1, transform: [{ translateY: 0 }, { rotate: '-2deg' }, { scale: 1 }], easing: Easing.out(Easing.quad) },
+}).duration(520);
 
 interface TodayDoodleProps {
   width: number;
   height: number;
+  /** Home is in front with this page centred, so the pile may move. */
+  active?: boolean;
   /** Something was kept today: the doodle is earned. */
   kept?: boolean;
   /** Days kept this month, shown on the earned page. */
@@ -46,73 +40,49 @@ interface TodayDoodleProps {
   onOpen?: () => void;
 }
 
-export function TodayDoodle({ width, height, kept = false, monthDays, onOpen }: TodayDoodleProps) {
+export function TodayDoodle({ width, height, active = true, kept = false, monthDays, onOpen }: TodayDoodleProps) {
   const theme = useTheme();
+  const reduced = useReducedMotion();
+  const pile = usePile();
   const today = new Date();
   const doodle = doodleForDate(today);
   const art = Math.min(width * 0.66, height * 0.44);
-  const stamp = `${DAYS[today.getDay()]} ${String(today.getDate()).padStart(2, '0')}.${String(today.getMonth() + 1).padStart(2, '0')}`;
-  const serial = serialOf(slotOf(today));
   const earnedLine = monthDays === undefined ? 'kept today' : `kept today · ${String(monthDays).padStart(2, '0')} this month`;
 
   const page = (
     <View style={[styles.page, { width: width - 48, height: height - 16 }]}>
-      <View style={styles.top}>
-        <ThemedText style={[Type.rail, { color: theme.textMuted }]}>{`${stamp.toUpperCase()} `}</ThemedText>
-        <ThemedText style={[Type.rail, { color: kept ? theme.accentWarm : theme.textMuted }]}>
-          {kept ? serial.toUpperCase() : `${serial.toUpperCase()} · ?`}
-        </ThemedText>
-      </View>
-
-      <View
-        style={styles.middle}
-        accessible
-        accessibilityLabel={
-          kept ? `Today's doodle: ${doodle.name}` : "Today's doodle, hidden until you keep a moment today"
-        }
-      >
-        {kept ? (
-          <Animated.View entering={FadeIn.duration(320)}>
-            <DayDoodle doodle={doodle} size={art} moving />
-          </Animated.View>
-        ) : (
-          <View style={{ opacity: 0.22 }}>
-            <DayDoodle doodle={doodle} size={art} moving={false} />
-          </View>
-        )}
-      </View>
-
       {kept ? (
-        <Animated.View entering={FadeIn.delay(140).duration(320)} style={styles.earned}>
-          <ThemedText style={[styles.name, { color: theme.text }]}>{doodle.name}</ThemedText>
-          <ThemedText style={[Type.rail, { color: theme.textMuted }]}>{earnedLine}</ThemedText>
-        </Animated.View>
+        <>
+          <View
+            style={styles.middle}
+            accessible
+            accessibilityLabel={`Today's doodle: ${doodle.name}`}
+          >
+            <Animated.View entering={reduced ? undefined : LAND} style={styles.paper}>
+              <DayDoodle doodle={doodle} size={art} moving />
+            </Animated.View>
+          </View>
+          <Animated.View entering={FadeIn.delay(140).duration(320)} style={styles.earned}>
+            <ThemedText style={[styles.name, { color: theme.text }]}>{doodle.name}</ThemedText>
+            <ThemedText style={[Type.rail, { color: theme.textMuted }]}>{earnedLine}</ThemedText>
+          </Animated.View>
+        </>
       ) : (
-        <Animated.View entering={FadeIn.delay(160).duration(320)} style={styles.bottom}>
-          <BalancedText style={[styles.line, { color: theme.textMuted }]}>
-            keep today with the key.
-          </BalancedText>
-          {/* A hand-drawn arrow down to the orange key, the one way in. */}
-          <Svg width={48} height={68} viewBox="0 0 48 68" style={styles.arrow} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Path
-              d="M25 3 C 30 19, 20 35, 25 52"
-              stroke={theme.accentWarm}
-              strokeWidth={1.8}
-              strokeOpacity={0.85}
-              fill="none"
-              strokeLinecap="round"
-            />
-            <Path
-              d="M16 44 L25 55 L34 44"
-              stroke={theme.accentWarm}
-              strokeWidth={1.8}
-              strokeOpacity={0.85}
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </Svg>
-        </Animated.View>
+        <View style={styles.waiting}>
+          <PaperPile
+            sheets={pile}
+            size={Math.min(width * 0.62, height * 0.42)}
+            active={active}
+            onMemory={(id) => {
+              track('pile_used', { action: 'memory' });
+              navigate.push(`/memory/${id}`);
+            }}
+            onToday={() => {
+              track('pile_used', { action: 'today' });
+              navigate.push('/compose');
+            }}
+          />
+        </View>
       )}
     </View>
   );
@@ -135,11 +105,9 @@ export function TodayDoodle({ width, height, kept = false, monthDays, onOpen }: 
 
 const styles = StyleSheet.create({
   page: { justifyContent: 'space-between' },
-  top: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: 4 },
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  bottom: { alignItems: 'center', gap: 6, paddingBottom: 4 },
-  line: { fontFamily: 'JetBrainsMono-Regular', fontSize: 15, lineHeight: 22, textAlign: 'center' },
-  arrow: { marginTop: 2 },
+  waiting: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  paper: { padding: 14, borderRadius: 4, backgroundColor: '#F4EFE6', transform: [{ rotate: '-2deg' }] },
   earned: { alignItems: 'center', gap: 8, paddingBottom: 14 },
   name: { fontFamily: 'JetBrainsMono-Medium', fontSize: 20 },
 });

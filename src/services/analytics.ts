@@ -95,6 +95,9 @@ export interface AnalyticsEvents {
   /** Any use of home's orange key. */
   key_used: { gesture: 'tap' | 'hold' | 'swipe' };
 
+  /** Tapped a sheet on home's paper pile. */
+  pile_used: { action: 'memory' | 'today' };
+
   // Doodles and the almanac
   doodle_earned: { first: boolean };
   doodle_opened: { surface: 'home' | 'card' | 'year' };
