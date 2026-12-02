@@ -14,7 +14,7 @@ import { CANVAS_ASPECT } from '@/canvas/geometry';
 import type { CanvasDoc, Layer, StickerShape, TemplateId, TextLayer } from '@/canvas/types';
 import { CloseButton } from '@/components/round-button';
 import { StampView } from '@/components/stamps/stamp-view';
-import { TodayDoodle } from '@/components/home/today-doodle';
+import { TodayPage } from '@/components/home/today-page';
 import { AddButton } from '@/components/add-button';
 import { KeyCaption } from '@/components/home/key-caption';
 import type { KeyGesture } from '@/home/key-hints';
@@ -89,7 +89,7 @@ export default function CanvasGallery() {
     <View style={{ flex: 1 }}>
     <ScrollView style={{ backgroundColor: theme.background }} contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: 60, paddingHorizontal: 16, gap: 28 }}>
       {/* Today's page, as it sits in the feed before anything is kept. */}
-      <TodayDoodle width={340} height={520} />
+      <TodayPage width={340} height={520} />
       {/* The orange key teaching all three gestures, to check the hint and the key's act-outs. */}
       <KeyHintSample />
       {/* A stamp (collection tile and hover size), to check the paper and postmark. */}

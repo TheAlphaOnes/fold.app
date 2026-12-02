@@ -11,12 +11,14 @@ import * as Sharing from 'expo-sharing';
 import { captureRef } from 'react-native-view-shot';
 
 import { DiagonalStripes } from '@/components/diagonal-stripes';
-import { Logo } from '@/components/logo';
+import { ShareCrane } from '@/components/almanac/share-crane';
 import { ThemedText } from '@/components/themed-text';
-import { Type } from '@/constants/theme';
 import { DayDoodle } from '@/doodles/day-doodle';
 import type { LibraryDoodle } from '@/doodles/types';
 import { useTheme } from '@/hooks/use-theme';
+
+/** Portrait 4:5, captured at 3×. */
+const DOODLE_CARD = { width: 360, height: 450 };
 
 interface DoodleShareCardProps {
   doodle: LibraryDoodle;
@@ -30,14 +32,19 @@ interface DoodleShareCardProps {
 export function DoodleShareCard({ doodle, serial, date, ref }: DoodleShareCardProps) {
   const theme = useTheme();
   return (
-    <View ref={ref} collapsable={false} style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
-      <DiagonalStripes color={theme.textMuted} opacity={0.14} />
-      <DayDoodle doodle={doodle} size={250} moving={false} />
-      <ThemedText style={[Type.rail, { color: theme.textMuted, marginTop: 6 }]}>{serial}</ThemedText>
-      <ThemedText style={[styles.name, { color: theme.text }]}>{doodle.name}</ThemedText>
-      <ThemedText style={[styles.date, { color: theme.textMuted }]}>{date}</ThemedText>
-      <View style={styles.logo}>
-        <Logo size={30} color={theme.text} />
+    <View ref={ref} collapsable={false} style={[styles.card, { backgroundColor: theme.background }]}>
+      <DiagonalStripes color={theme.textMuted} opacity={0.1} />
+      <View style={styles.art}>
+        <DayDoodle doodle={doodle} size={296} moving={false} />
+      </View>
+      <View style={styles.foot}>
+        <View style={styles.text}>
+          <ThemedText numberOfLines={1} style={[styles.name, { color: theme.text }]}>
+            {doodle.name}
+          </ThemedText>
+          <ThemedText style={[styles.note, { color: theme.textMuted }]}>{`${serial} · ${date}`}</ThemedText>
+        </View>
+        <ShareCrane height={24} color={theme.text} />
       </View>
     </View>
   );
@@ -49,7 +56,7 @@ export async function shareDoodleCard(
   title: string,
 ): Promise<boolean> {
   try {
-    const uri = await captureRef(ref, { format: 'png', quality: 1 });
+    const uri = await captureRef(ref, { format: 'png', quality: 1, width: DOODLE_CARD.width * 3, height: DOODLE_CARD.height * 3 });
     if (!(await Sharing.isAvailableAsync())) return false;
     await Sharing.shareAsync(uri, { dialogTitle: title, mimeType: 'image/png' });
     return true;
@@ -61,17 +68,10 @@ export async function shareDoodleCard(
 }
 
 const styles = StyleSheet.create({
-  card: {
-    position: 'absolute',
-    left: -10000,
-    top: 0,
-    width: 360,
-    height: 400,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  name: { fontFamily: 'JetBrainsMono-Medium', fontSize: 16 },
-  date: { fontFamily: 'JetBrainsMono-Regular', fontSize: 11 },
-  logo: { position: 'absolute', right: 20, bottom: 20 },
+  card: { position: 'absolute', left: -10000, top: 0, width: DOODLE_CARD.width, height: DOODLE_CARD.height, padding: 24, overflow: 'hidden' },
+  art: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  foot: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16 },
+  text: { flexShrink: 1, gap: 4 },
+  name: { fontFamily: 'JetBrainsMono-Medium', fontSize: 24, lineHeight: 32 },
+  note: { fontFamily: 'JetBrainsMono-Regular', fontSize: 13, lineHeight: 20 },
 });

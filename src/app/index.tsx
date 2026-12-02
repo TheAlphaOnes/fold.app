@@ -46,15 +46,10 @@ import { CarouselItem } from '@/components/carousel-item';
 import { DateSeparator, DATE_SEPARATOR_HEIGHT } from '@/components/date-separator';
 import { TimelinePlaceholder } from '@/components/timeline-placeholder';
 import { buildTimelineRows, keptToday, memoryIndexNearOffset, type TimelineRow } from '@/utils/timeline';
-import { DoodleSpotlight } from '@/components/almanac/doodle-spotlight';
 import { DoodleReveal } from '@/components/home/doodle-reveal';
-import { TodayDoodle } from '@/components/home/today-doodle';
-import type { AlmanacDay } from '@/doodles/almanac';
-import { slotOf } from '@/doodles/library';
+import { TodayPage } from '@/components/home/today-page';
 import { useDoodleReveal } from '@/hooks/use-doodle-reveal';
-import { useProfileDataStore } from '@/hooks/use-profile-data';
 import { haptic } from '@/services/haptics';
-import { toDayKey } from '@/utils/format-date';
 import { navigate } from '@/utils/navigation';
 
 export default function HomeScreen() {
@@ -84,17 +79,6 @@ export default function HomeScreen() {
 
   // The doodle reveal plays on home after the first memory kept on a day.
   useDoodleReveal();
-  const kept = keptToday(timelineSpine);
-  const [spotlightDay, setSpotlightDay] = useState<AlmanacDay | null>(null);
-  // Days kept this month, for the earned card's line.
-  const dayCounts = useProfileDataStore((state) => state.dayCounts);
-  const dayCountsYear = useProfileDataStore((state) => state.dayCountsYear);
-  const monthPrefix = toDayKey(new Date()).slice(0, 7);
-  const monthDays = useMemo(() => {
-    if (!dayCounts || dayCountsYear !== Number(monthPrefix.slice(0, 4))) return undefined;
-    return Object.entries(dayCounts).filter(([key, count]) => count > 0 && key.startsWith(monthPrefix)).length;
-  }, [dayCounts, dayCountsYear, monthPrefix]);
-
   // ─── Teaching the orange key ───────────────────────────────────────────
   const unlearned = unlearnedGestures(settings.keyGesturesUsed);
   const [keyDemo, setKeyDemo] = useState<{ gesture: KeyGesture; n: number } | null>(null);
@@ -116,8 +100,8 @@ export default function HomeScreen() {
       settings.timelineMode,
       snapInterval,
       DATE_SEPARATOR_HEIGHT,
-      // Today's page always leads: the doodle to earn, or the one earned today.
-      true,
+      // Today's page leads only while nothing is kept yet today.
+      !keptToday(timelineSpine),
     );
   }, [timelineSpine, settings.timelineMode, snapInterval]);
 
@@ -310,24 +294,10 @@ export default function HomeScreen() {
     if (item.type === 'today') {
       return (
         <View style={{ height: snapInterval, alignItems: 'center', justifyContent: 'center' }}>
-          <TodayDoodle
+          <TodayPage
             width={width}
             height={snapInterval}
             active={todayCentred && isFocused && !profileOpen}
-            kept={kept}
-            monthDays={monthDays}
-            onOpen={() => {
-              track('doodle_opened', { surface: 'home' });
-              const today = new Date();
-              setSpotlightDay({
-                key: toDayKey(today),
-                day: today.getDate(),
-                slot: slotOf(today),
-                kept: true,
-                isToday: true,
-                isFuture: false,
-              });
-            }}
           />
         </View>
       );
@@ -345,7 +315,7 @@ export default function HomeScreen() {
         scrollY={scrollY}
       />
     );
-  }, [snapInterval, cardHeight, scrollY, width, kept, monthDays, todayCentred, isFocused, profileOpen]);
+  }, [snapInterval, cardHeight, scrollY, width, todayCentred, isFocused, profileOpen]);
 
   return (
     // Clean background
@@ -361,7 +331,7 @@ export default function HomeScreen() {
         ref={listRef}
         key={settings.timelineMode}
         data={timelineData.items}
-        extraData={`${hydrationVersion}-${kept}-${monthDays ?? ''}`}
+        extraData={hydrationVersion}
         inverted={true}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
@@ -442,14 +412,6 @@ export default function HomeScreen() {
       />
 
       {/* Today's earned doodle, opened large from its card. */}
-      <DoodleSpotlight
-        day={spotlightDay}
-        onClose={() => setSpotlightDay(null)}
-        onOpenDay={(day) => {
-          setSpotlightDay(null);
-          navigate.push(`/time-machine?day=${day.key}`);
-        }}
-      />
 
       {/* The moment a day's doodle is earned. */}
       <DoodleReveal />

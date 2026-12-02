@@ -2,7 +2,7 @@
  * DoodleReveal — the moment a day's doodle is earned. After the first memory
  * kept on a day, home shows the doodle drawing itself in, with a little pop
  * and sparkle, its serial and its name. The very first memory ever gets the
- * larger version that explains the almanac.
+ * version that explains the almanac.
  *
  * Share sends the doodle card (the same picture as the spotlight's); the
  * other action opens the almanac. Tap outside to close.
@@ -10,16 +10,13 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Share2, Sparkles } from 'lucide-react-native';
-import Animated, { FadeIn, ZoomIn, useReducedMotion } from 'react-native-reanimated';
+import { Sparkles } from 'lucide-react-native';
+import Animated, { ZoomIn, useReducedMotion } from 'react-native-reanimated';
 
 import { DoodleView } from '@/canvas/render/doodle-view';
 import type { DoodleLayer } from '@/canvas/types';
+import { DoodleCard, doodleCardArt } from '@/components/almanac/doodle-card';
 import { DoodleShareCard, shareDoodleCard } from '@/components/almanac/doodle-share-card';
-import { BalancedText } from '@/components/balanced-text';
-import { ThemedText } from '@/components/themed-text';
-import { Type } from '@/constants/theme';
-import { POP } from '@/doodles/day-doodle';
 import { doodleForDate, serialOf, slotOf } from '@/doodles/library';
 import { hueOf, strokeHex } from '@/doodles/palette';
 import { useDoodleRevealStore } from '@/hooks/use-doodle-reveal';
@@ -50,7 +47,7 @@ export function DoodleReveal() {
   const doodle = doodleForDate(today);
   const serial = serialOf(slotOf(today));
   const kept = `kept ${longDate(today.getTime())}`;
-  const size = Math.min(reveal?.first ? 280 : 220, width - 120);
+  const size = doodleCardArt(width);
 
   const layer = useMemo<DoodleLayer>(() => {
     const hue = hueOf(doodle.strokes);
@@ -82,15 +79,12 @@ export function DoodleReveal() {
     <Modal visible={reveal !== null} transparent animationType="fade" onRequestClose={dismiss} statusBarTranslucent>
       <Pressable style={styles.backdrop} onPress={dismiss} accessibilityRole="button" accessibilityLabel="Close">
         {reveal && (
-          <Animated.View
-            entering={reduced ? undefined : POP}
-            style={[styles.card, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}
-          >
-            <Pressable onPress={() => undefined} style={styles.inner}>
-              <ThemedText style={[Type.rail, { color: theme.accentWarm }]}>
-                {reveal.first ? 'YOUR FIRST DOODLE' : 'EARNED TODAY'}
-              </ThemedText>
-
+          <DoodleCard
+            kicker={reveal.first ? 'your first doodle' : 'earned today'}
+            name={doodle.name}
+            serial={serial}
+            note={reveal.first ? 'one a day. 365 to go.' : kept}
+            art={
               <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
                 <DoodleView layer={layer} width={size} moving />
                 {!reduced &&
@@ -104,44 +98,19 @@ export function DoodleReveal() {
                     </Animated.View>
                   ))}
               </View>
-
-              <Animated.View entering={reduced ? undefined : FadeIn.delay(380).duration(260)} style={styles.caption}>
-                <ThemedText style={[Type.rail, { color: theme.textMuted }]}>{serial}</ThemedText>
-                <ThemedText style={[styles.name, { color: theme.text }]}>{doodle.name}</ThemedText>
-                {reveal.first ? (
-                  <BalancedText style={[styles.firstLine, { color: theme.textMuted }]}>
-                    one for every day you keep. 365 to go.
-                  </BalancedText>
-                ) : (
-                  <ThemedText style={[styles.date, { color: theme.textMuted }]}>{kept}</ThemedText>
-                )}
-              </Animated.View>
-
-              <Animated.View entering={reduced ? undefined : FadeIn.delay(560).duration(260)} style={styles.actions}>
-                <Pressable
-                  onPress={() => {
-                    haptic.press();
-                    dismiss();
-                    track('almanac_opened', { from: 'reveal' });
-                    navigate.push('/almanac');
-                  }}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.open, { borderColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
-                >
-                  <ThemedText style={[Type.rail, { color: theme.text }]}>SEE YOUR ALMANAC</ThemedText>
-                </Pressable>
-                <Pressable
-                  onPress={share}
-                  disabled={sharing}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Share ${doodle.name}`}
-                  style={({ pressed }) => [styles.share, { borderColor: theme.border, opacity: pressed || sharing ? 0.6 : 1 }]}
-                >
-                  <Share2 size={15} color={theme.text} />
-                </Pressable>
-              </Animated.View>
-            </Pressable>
-          </Animated.View>
+            }
+            action={{
+              label: 'see your almanac',
+              onPress: () => {
+                haptic.press();
+                dismiss();
+                track('almanac_opened', { from: 'reveal' });
+                navigate.push('/almanac');
+              },
+            }}
+            onShare={share}
+            sharing={sharing}
+          />
         )}
       </Pressable>
       {/* The share image, laid out off screen and captured on demand. */}
@@ -151,15 +120,6 @@ export function DoodleReveal() {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#000000B3' },
-  card: { borderWidth: 1, borderRadius: 18 },
-  inner: { alignItems: 'center', paddingHorizontal: 28, paddingTop: 20, paddingBottom: 22 },
+  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.6)' },
   sparkle: { position: 'absolute' },
-  caption: { alignItems: 'center', gap: 4, marginTop: 4 },
-  name: { fontFamily: 'JetBrainsMono-Medium', fontSize: 16 },
-  date: { fontFamily: 'JetBrainsMono-Regular', fontSize: 11 },
-  firstLine: { fontFamily: 'JetBrainsMono-Regular', fontSize: 12, lineHeight: 18, textAlign: 'center', maxWidth: 240 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 16 },
-  open: { height: 38, justifyContent: 'center', borderWidth: 1, borderRadius: 19, paddingHorizontal: 18 },
-  share: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 19 },
 });

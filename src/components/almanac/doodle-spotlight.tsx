@@ -9,19 +9,14 @@
 
 import React, { useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Share2 } from 'lucide-react-native';
-import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 
 import { DoodleView } from '@/canvas/render/doodle-view';
 import type { DoodleLayer } from '@/canvas/types';
+import { DoodleCard, doodleCardArt } from '@/components/almanac/doodle-card';
 import { DoodleShareCard, shareDoodleCard } from '@/components/almanac/doodle-share-card';
-import { ThemedText } from '@/components/themed-text';
-import { Type } from '@/constants/theme';
 import type { AlmanacDay } from '@/doodles/almanac';
-import { POP } from '@/doodles/day-doodle';
 import { DOODLES, serialOf } from '@/doodles/library';
 import { hueOf, strokeHex } from '@/doodles/palette';
-import { useTheme } from '@/hooks/use-theme';
 import { track } from '@/services/analytics';
 import { haptic } from '@/services/haptics';
 import { longDate } from '@/widgets/model';
@@ -33,10 +28,8 @@ interface DoodleSpotlightProps {
 }
 
 export function DoodleSpotlight({ day, onClose, onOpenDay }: DoodleSpotlightProps) {
-  const theme = useTheme();
-  const reduced = useReducedMotion();
   const { width } = useWindowDimensions();
-  const size = Math.min(260, width - 120);
+  const size = doodleCardArt(width);
   const doodle = day ? DOODLES[day.slot] : null;
   const shareRef = useRef<React.ComponentRef<typeof View>>(null);
   const [sharing, setSharing] = useState(false);
@@ -73,36 +66,15 @@ export function DoodleSpotlight({ day, onClose, onOpenDay }: DoodleSpotlightProp
     <Modal visible={day !== null} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
         {day && doodle && layer && (
-          <Animated.View entering={reduced ? undefined : POP} style={[styles.card, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
-            <Pressable onPress={() => undefined} style={styles.inner}>
-              <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-                <DoodleView layer={layer} width={size} moving />
-              </View>
-              <Animated.View entering={reduced ? undefined : FadeIn.delay(380).duration(260)} style={styles.caption}>
-                <ThemedText style={[Type.rail, { color: theme.textMuted }]}>{serialOf(day.slot)}</ThemedText>
-                <ThemedText style={[styles.name, { color: theme.text }]}>{doodle.name}</ThemedText>
-                <ThemedText style={[styles.date, { color: theme.textMuted }]}>{kept}</ThemedText>
-              </Animated.View>
-              <Animated.View entering={reduced ? undefined : FadeIn.delay(560).duration(260)} style={styles.actions}>
-                <Pressable
-                  onPress={() => onOpenDay(day)}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.open, { borderColor: theme.border, opacity: pressed ? 0.6 : 1 }]}
-                >
-                  <ThemedText style={[Type.rail, { color: theme.text }]}>OPEN THIS DAY</ThemedText>
-                </Pressable>
-                <Pressable
-                  onPress={share}
-                  disabled={sharing}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Share ${doodle.name}`}
-                  style={({ pressed }) => [styles.share, { borderColor: theme.border, opacity: pressed || sharing ? 0.6 : 1 }]}
-                >
-                  <Share2 size={15} color={theme.text} />
-                </Pressable>
-              </Animated.View>
-            </Pressable>
-          </Animated.View>
+          <DoodleCard
+            name={doodle.name}
+            serial={serialOf(day.slot)}
+            note={kept}
+            art={<DoodleView layer={layer} width={size} moving />}
+            action={{ label: 'open this day', onPress: () => onOpenDay(day) }}
+            onShare={share}
+            sharing={sharing}
+          />
         )}
       </Pressable>
       {/* The share image, laid out off screen and captured on demand. */}
@@ -114,13 +86,5 @@ export function DoodleSpotlight({ day, onClose, onOpenDay }: DoodleSpotlightProp
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#000000B3' },
-  card: { borderWidth: 1, borderRadius: 18 },
-  inner: { alignItems: 'center', paddingHorizontal: 28, paddingTop: 20, paddingBottom: 22 },
-  caption: { alignItems: 'center', gap: 4, marginTop: 4 },
-  name: { fontFamily: 'JetBrainsMono-Medium', fontSize: 16 },
-  date: { fontFamily: 'JetBrainsMono-Regular', fontSize: 11 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 16 },
-  open: { height: 38, justifyContent: 'center', borderWidth: 1, borderRadius: 19, paddingHorizontal: 18 },
-  share: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderRadius: 19 },
+  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.6)' },
 });

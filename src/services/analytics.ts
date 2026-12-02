@@ -100,7 +100,7 @@ export interface AnalyticsEvents {
 
   // Doodles and the almanac
   doodle_earned: { first: boolean };
-  doodle_opened: { surface: 'home' | 'card' | 'year' };
+  doodle_opened: { surface: 'card' | 'year' };
   /** The share sheet was opened and closed; the system doesn't say whether it was sent. */
   doodle_shared: { surface: 'spotlight' | 'reveal' };
   almanac_opened: { from: 'card' | 'reveal' };
