@@ -309,6 +309,25 @@ export async function getDayCountsForYear(year: number): Promise<Record<string, 
   return counts;
 }
 
+/** Every live memory's media, newest first, without the rest of the memory. */
+export async function getMemoriesWithMedia(): Promise<{ id: number; createdAt: number; mediaElements: MediaElement[] }[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{ id: number; created_at: number; media_elements: string }>(
+    `SELECT id, created_at, media_elements FROM compositions
+     WHERE deleted_at IS NULL AND media_elements != '[]'
+     ORDER BY created_at DESC`,
+  );
+  return rows.flatMap((row) => {
+    try {
+      const media: MediaElement[] = JSON.parse(row.media_elements);
+      return [{ id: Number(row.id), createdAt: Number(row.created_at), mediaElements: media.map((m) => ({ ...m, uri: resolveDocumentUri(m.uri) })) }];
+    } catch (error) {
+      console.error('Failed to parse media for the gallery', row.id, error);
+      return [];
+    }
+  });
+}
+
 /** Memories per day across the whole journal, keyed "YYYY-MM-DD" (live memories only). */
 export async function getAllDayCounts(): Promise<Record<string, number>> {
   const db = await getDatabase();

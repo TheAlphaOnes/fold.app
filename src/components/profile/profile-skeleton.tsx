@@ -119,8 +119,8 @@ export function CalendarSkeleton() {
             </View>
           ))}
         </View>
-        {/* The "all months" row. */}
-        <View style={{ height: 48 }} />
+        {/* The "all months" and "gallery" rows. */}
+        <View style={{ height: 96 }} />
       </Animated.View>
     </Card>
   );

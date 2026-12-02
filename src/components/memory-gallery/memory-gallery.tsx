@@ -41,6 +41,7 @@ export function MemoryGallery({ slides, width, height, index, focused, onIndexCh
       bounces={false}
       showsHorizontalScrollIndicator={false}
       onMomentumScrollEnd={onSettle}
+      initialScrollIndex={index}
       getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
       renderItem={({ item, index: i }) => {
         if (item.type === 'text') {

@@ -245,6 +245,18 @@ export default function ProfileScreen() {
                   <ThemedText style={[styles.allMonthsText, { color: theme.text }]}>all months</ThemedText>
                   <ChevronRight size={16} color={theme.textMuted} />
                 </Pressable>
+                <Pressable
+                  onPress={() => {
+                    haptic.press();
+                    track('gallery_opened', {});
+                    navigate.push('/gallery');
+                  }}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.allMonths, { borderTopColor: borderColor, opacity: pressed ? 0.6 : 1 }]}
+                >
+                  <ThemedText style={[styles.allMonthsText, { color: theme.text }]}>gallery</ThemedText>
+                  <ChevronRight size={16} color={theme.textMuted} />
+                </Pressable>
               </View>
             ) : (
               <CalendarSkeleton />

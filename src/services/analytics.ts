@@ -106,6 +106,7 @@ export interface AnalyticsEvents {
   almanac_opened: { from: 'card' | 'reveal' };
   year_shared: { kept: number; surface: 'card' | 'year' };
 
+  gallery_opened: Record<string, never>;
   calendar_opened: Record<string, never>;
 
   // Songs: where a choice came from, never the song or the search
