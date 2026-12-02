@@ -106,12 +106,15 @@ export interface AnalyticsEvents {
   almanac_opened: { from: 'card' | 'reveal' };
   year_shared: { kept: number; surface: 'card' | 'year' };
 
+  calendar_opened: Record<string, never>;
+
   // Songs: where a choice came from, never the song or the search
   music_picker_opened: Record<string, never>;
   song_chosen: { from: 'for_you' | 'search' | 'saved'; position: number };
 
   // Stamps — places only as counts and a yes/no; never a place name.
-  stamp_made: { new_place: boolean; serial: number; place_count: number };
+  stamp_made: { source: 'camera' | 'gallery'; new_place: boolean; serial: number; place_count: number };
+  stamp_saved: Record<string, never>;
   stamp_removed: { remaining: number };
   stamp_map_opened: { stamp_count: number; place_count: number; focus: 'journey' | 'stamp' };
   stamp_used_on_memory: Record<string, never>;

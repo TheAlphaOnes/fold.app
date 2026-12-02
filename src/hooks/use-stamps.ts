@@ -47,7 +47,8 @@ export const useStamps = create<StampsState>((set, get) => ({
 
   add: async (stamp) => {
     const saved = await createStamp(stamp);
-    set({ stamps: [saved, ...get().stamps], pending: saved.id });
+    // A gallery photo can be older than stamps already here.
+    set({ stamps: [saved, ...get().stamps].sort((a, b) => b.createdAt - a.createdAt), pending: saved.id });
     return saved;
   },
 

@@ -34,9 +34,11 @@ interface StampViewProps {
   postmark?: boolean;
   /** The stamp's number in the collection ("No. 007"); FOLD when unknown. */
   serial?: number;
+  /** The photo has loaded onto the stamp. */
+  onPhotoLoad?: () => void;
 }
 
-export function StampView({ imageUri, place, createdAt, width, postmark = true, serial }: StampViewProps) {
+export function StampView({ imageUri, place, createdAt, width, postmark = true, serial, onPhotoLoad }: StampViewProps) {
   const height = width * STAMP_ASPECT;
   // Ids must be unique per stamp (they're shared across SVGs on some platforms).
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
@@ -63,7 +65,7 @@ export function StampView({ imageUri, place, createdAt, width, postmark = true, 
         <Path d={stampOutline(width, height, r, holes, { x: 0, y: SHADOW * 0.7 })} fill="#000000" fillOpacity={0.28} />
         <G clipPath={`url(#cut${uid})`}>
           <Rect width={width} height={height} fill="#FFFFFF" />
-          <SvgImage href={{ uri: imageUri }} width={width} height={height} preserveAspectRatio="xMidYMid slice" />
+          <SvgImage href={{ uri: imageUri }} width={width} height={height} preserveAspectRatio="xMidYMid slice" onLoad={onPhotoLoad} />
           {/* A soft shade at the foot so the lettering reads on any photo. */}
           {lettered && <Rect y={height - shadeH} width={width} height={shadeH} fill={`url(#foot${uid})`} />}
         </G>

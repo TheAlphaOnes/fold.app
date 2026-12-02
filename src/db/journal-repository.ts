@@ -309,6 +309,18 @@ export async function getDayCountsForYear(year: number): Promise<Record<string, 
   return counts;
 }
 
+/** Memories per day across the whole journal, keyed "YYYY-MM-DD" (live memories only). */
+export async function getAllDayCounts(): Promise<Record<string, number>> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{ day: string | null; n: number }>(
+    `SELECT strftime('%Y-%m-%d', datetime(created_at / 1000, 'unixepoch', 'localtime')) AS day, COUNT(*) AS n
+     FROM compositions
+     WHERE deleted_at IS NULL
+     GROUP BY day`,
+  );
+  return Object.fromEntries(rows.flatMap((row) => (row.day ? [[row.day, Number(row.n)]] : [])));
+}
+
 /** The earliest year that has a live memory, or null for an empty journal. */
 export async function getFirstMemoryYear(): Promise<number | null> {
   const db = await getDatabase();

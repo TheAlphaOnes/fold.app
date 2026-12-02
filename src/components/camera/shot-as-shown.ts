@@ -37,7 +37,7 @@ export interface ShotAsShown {
 type Container = RefObject<React.ComponentRef<typeof View> | null>;
 
 /** Clockwise degrees that make a photo with this EXIF Orientation upright. */
-function exifRotation(orientation: unknown): number {
+export function exifRotation(orientation: unknown): number {
   switch (Number(orientation)) {
     case 3:
     case 4:
