@@ -19,7 +19,7 @@ import { haptic } from '@/services/haptics';
 
 const EMPTY: Record<string, number> = {};
 
-export function useYearShare(): { share: () => void; sharing: boolean; element: React.ReactNode } {
+export function useYearShare(surface: 'card' | 'year'): { share: () => void; sharing: boolean; element: React.ReactNode } {
   const [sharing, setSharing] = useState(false);
   const ref = useRef<React.ComponentRef<typeof View>>(null);
   const cached = useProfileDataStore((s) => s.dayCounts);
@@ -41,7 +41,7 @@ export function useYearShare(): { share: () => void; sharing: boolean; element: 
       const uri = await captureRef(ref, { format: 'png', quality: 1, width: YEAR_CARD_WIDTH * 3, height: YEAR_CARD_HEIGHT * 3 });
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(uri, { dialogTitle: `Share ${card?.year ?? ''}`, mimeType: 'image/png' });
-        track('year_shared', { kept: card?.kept ?? 0 });
+        track('year_shared', { kept: card?.kept ?? 0, surface });
       }
     } catch (error) {
       console.warn('Failed to share the year', error);

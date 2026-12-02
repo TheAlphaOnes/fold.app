@@ -50,6 +50,7 @@ export default function OnboardingIntroScreen() {
     if (kept) return;
     haptic.success();
     setKept(true);
+    track('onboarding_doodle_revealed', {});
   };
 
   const start = async () => {

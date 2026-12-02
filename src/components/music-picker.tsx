@@ -6,6 +6,7 @@ import { Search, Music, Heart } from 'lucide-react-native';
 import { useAudioPlayer } from 'expo-audio';
 
 import { useMusicStore, type MusicTrack } from '@/hooks/use-music-store';
+import { track } from '@/services/analytics';
 import { searchSongs } from '@/music/itunes';
 import type { CanvasContext } from '@/music/recommend';
 import { useRecommendations } from '@/music/use-recommendations';
@@ -79,6 +80,10 @@ export function MusicPicker({ visible, onClose, onSelect, context }: MusicPicker
     }
   }
 
+  useEffect(() => {
+    if (visible) track('music_picker_opened', {});
+  }, [visible]);
+
   // Typing searches, a beat after the last key.
   useEffect(() => {
     if (!visible || !searching) return undefined;
@@ -107,11 +112,15 @@ export function MusicPicker({ visible, onClose, onSelect, context }: MusicPicker
 
   // Choosing hands the track straight back and closes: the download happens
   // in the compose screen, in the background, so the choice feels instant.
-  const handleSelect = (track: MusicTrack) => {
+  const handleSelect = (song: MusicTrack) => {
     if (searching) void addRecentSearch(query.trim());
-    void recordPick(track);
+    void recordPick(song);
     setPreviewingTrack(null);
-    onSelect(track);
+    track('song_chosen', {
+      from: activeTab === 'saved' ? 'saved' : searching ? 'search' : 'for_you',
+      position: list.findIndex((t) => t.trackId === song.trackId),
+    });
+    onSelect(song);
     onClose();
   };
 

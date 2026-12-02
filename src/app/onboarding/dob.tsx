@@ -9,6 +9,7 @@ import { ThemedText } from '@/components/themed-text';
 import { fadeIn } from '@/constants/motion';
 import { useSettingsStore } from '@/hooks/use-settings';
 import { useTheme } from '@/hooks/use-theme';
+import { track } from '@/services/analytics';
 import { haptic } from '@/services/haptics';
 import { isValidDob, parseDob } from '@/utils/dob';
 import { goBack, navigate } from '@/utils/navigation';
@@ -49,6 +50,7 @@ export default function OnboardingDobScreen() {
     Keyboard.dismiss();
     await updateSetting('name', name.trim());
     await updateSetting('dob', dob);
+    track('onboarding_birthday_entered', {});
     navigate.push('/onboarding/intro');
   };
 

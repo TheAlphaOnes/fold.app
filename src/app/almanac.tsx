@@ -46,7 +46,7 @@ export default function AlmanacScreen() {
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const placed = useRef(false);
 
-  const yearShare = useYearShare();
+  const yearShare = useYearShare('year');
 
   return (
     <View style={[styles.page, { backgroundColor: theme.background }]}>
@@ -84,6 +84,7 @@ export default function AlmanacScreen() {
               <ThemedText style={[Type.rail, { color: theme.textMuted }]}>{`${String(m.kept).padStart(2, '0')} / ${m.days.length}`}</ThemedText>
             </View>
             <AlmanacGrid
+              surface="year"
               days={m.days}
               cell={cell}
               moving={m.month === now.getMonth()}

@@ -24,6 +24,7 @@ import { doodleForDate, serialOf, slotOf } from '@/doodles/library';
 import { hueOf, strokeHex } from '@/doodles/palette';
 import { useDoodleRevealStore } from '@/hooks/use-doodle-reveal';
 import { useTheme } from '@/hooks/use-theme';
+import { track } from '@/services/analytics';
 import { haptic } from '@/services/haptics';
 import { navigate } from '@/utils/navigation';
 import { longDate } from '@/widgets/model';
@@ -71,7 +72,7 @@ export function DoodleReveal() {
     setSharing(true);
     haptic.tap();
     try {
-      await shareDoodleCard(shareRef, `Share ${doodle.name}`);
+      if (await shareDoodleCard(shareRef, `Share ${doodle.name}`)) track('doodle_shared', { surface: 'reveal' });
     } finally {
       setSharing(false);
     }
@@ -121,6 +122,7 @@ export function DoodleReveal() {
                   onPress={() => {
                     haptic.press();
                     dismiss();
+                    track('almanac_opened', { from: 'reveal' });
                     navigate.push('/almanac');
                   }}
                   accessibilityRole="button"

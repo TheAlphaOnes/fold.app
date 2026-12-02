@@ -12,6 +12,7 @@ import { create } from 'zustand';
 import { revealForSave, type RevealDecision } from '@/doodles/reveal';
 import { useJournalStore } from '@/hooks/use-journal';
 import { useSettingsStore } from '@/hooks/use-settings';
+import { track } from '@/services/analytics';
 import { haptic } from '@/services/haptics';
 import { toDayKey } from '@/utils/format-date';
 
@@ -45,6 +46,7 @@ export function useDoodleReveal(): void {
 
     useDoodleRevealStore.getState().show(decision);
     haptic.success();
+    track('doodle_earned', { first: decision.first });
     const { updateSetting } = useSettingsStore.getState();
     // Marked at once, so a re-render or a second save never replays it.
     void updateSetting('doodleRevealDay', toDayKey(now));

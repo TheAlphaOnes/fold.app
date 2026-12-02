@@ -16,6 +16,7 @@ import type { AlmanacDay } from '@/doodles/almanac';
 import { DayDoodle, POP } from '@/doodles/day-doodle';
 import { DOODLES } from '@/doodles/library';
 import { useTheme } from '@/hooks/use-theme';
+import { track } from '@/services/analytics';
 
 export const ALMANAC_COLUMNS = 8;
 /** The beat between one day's pop and the next. */
@@ -23,6 +24,8 @@ const STEP_MS = 28;
 
 interface AlmanacGridProps {
   days: AlmanacDay[];
+  /** Where the grid sits, for analytics. */
+  surface: 'card' | 'year';
   /** Cell side, in points. */
   cell: number;
   /** Doodles keep their hand-drawn boil (off for months scrolled past). */
@@ -31,7 +34,7 @@ interface AlmanacGridProps {
   onDay: (day: AlmanacDay) => void;
 }
 
-export function AlmanacGrid({ days, cell, moving = true, onDay }: AlmanacGridProps) {
+export function AlmanacGrid({ days, surface, cell, moving = true, onDay }: AlmanacGridProps) {
   const theme = useTheme();
   const reduced = useReducedMotion();
   const [spotlit, setSpotlit] = useState<AlmanacDay | null>(null);
@@ -58,7 +61,11 @@ export function AlmanacGrid({ days, cell, moving = true, onDay }: AlmanacGridPro
         return canOpen ? (
           <Pressable
             key={d.key}
-            onPress={() => (d.kept ? setSpotlit(d) : onDay(d))}
+            onPress={() => {
+              if (!d.kept) return onDay(d);
+              track('doodle_opened', { surface });
+              setSpotlit(d);
+            }}
             accessibilityRole="button"
             accessibilityLabel={d.kept ? `${d.key}, ${DOODLES[d.slot].name}` : d.key}
             style={[styles.cell, { width: cell, height: cell }]}

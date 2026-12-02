@@ -65,6 +65,9 @@ export interface AnalyticsEvents {
   // Onboarding funnel
   onboarding_started: Record<string, never>;
   onboarding_name_entered: Record<string, never>;
+  onboarding_birthday_entered: Record<string, never>;
+  /** Tapped the waiting doodle on the last step. */
+  onboarding_doodle_revealed: Record<string, never>;
   onboarding_completed: { age_range: string | null };
 
   // Memories
@@ -89,7 +92,20 @@ export interface AnalyticsEvents {
   // Progress
   ink_earned: { points: number; month_total: number; record: number; is_record_month: boolean; streak: number };
   streak_extended: { streak: number; is_best: boolean };
-  year_shared: { kept: number };
+  /** Any use of home's orange key. */
+  key_used: { gesture: 'tap' | 'hold' | 'swipe' };
+
+  // Doodles and the almanac
+  doodle_earned: { first: boolean };
+  doodle_opened: { surface: 'home' | 'card' | 'year' };
+  /** The share sheet was opened and closed; the system doesn't say whether it was sent. */
+  doodle_shared: { surface: 'spotlight' | 'reveal' };
+  almanac_opened: { from: 'card' | 'reveal' };
+  year_shared: { kept: number; surface: 'card' | 'year' };
+
+  // Songs: where a choice came from, never the song or the search
+  music_picker_opened: Record<string, never>;
+  song_chosen: { from: 'for_you' | 'search' | 'saved'; position: number };
 
   // Stamps — places only as counts and a yes/no; never a place name.
   stamp_made: { new_place: boolean; serial: number; place_count: number };

@@ -22,6 +22,7 @@ import { POP } from '@/doodles/day-doodle';
 import { DOODLES, serialOf } from '@/doodles/library';
 import { hueOf, strokeHex } from '@/doodles/palette';
 import { useTheme } from '@/hooks/use-theme';
+import { track } from '@/services/analytics';
 import { haptic } from '@/services/haptics';
 import { longDate } from '@/widgets/model';
 
@@ -46,7 +47,7 @@ export function DoodleSpotlight({ day, onClose, onOpenDay }: DoodleSpotlightProp
     setSharing(true);
     haptic.tap();
     try {
-      await shareDoodleCard(shareRef, `Share ${doodle.name}`);
+      if (await shareDoodleCard(shareRef, `Share ${doodle.name}`)) track('doodle_shared', { surface: 'spotlight' });
     } finally {
       setSharing(false);
     }

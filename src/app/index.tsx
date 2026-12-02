@@ -14,6 +14,7 @@ import Animated, {
   type SharedValue
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { track } from '@/services/analytics';
 import { useTheme } from '@/hooks/use-theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GrainBackground } from '@/components/grain-background';
@@ -95,6 +96,7 @@ export default function HomeScreen() {
   const unlearned = unlearnedGestures(settings.keyGesturesUsed);
   const [keyDemo, setKeyDemo] = useState<{ gesture: KeyGesture; n: number } | null>(null);
   const markKeyGesture = (gesture: KeyGesture) => {
+    track('key_used', { gesture });
     if (!settings.keyGesturesUsed[gesture]) updateSetting('keyGesturesUsed', { ...settings.keyGesturesUsed, [gesture]: true });
   };
   
@@ -310,6 +312,7 @@ export default function HomeScreen() {
             kept={kept}
             monthDays={monthDays}
             onOpen={() => {
+              track('doodle_opened', { surface: 'home' });
               const today = new Date();
               setSpotlightDay({
                 key: toDayKey(today),

@@ -20,6 +20,7 @@ import { Type } from '@/constants/theme';
 import { MONTH_NAMES, almanacMonth } from '@/doodles/almanac';
 import { useProfileDataStore } from '@/hooks/use-profile-data';
 import { useTheme } from '@/hooks/use-theme';
+import { track } from '@/services/analytics';
 import { haptic } from '@/services/haptics';
 import { navigate } from '@/utils/navigation';
 
@@ -49,10 +50,11 @@ export function AlmanacCard() {
   const keptYear = useMemo(() => Object.entries(counts).filter(([k, n]) => n > 0 && k.startsWith(`${now.getFullYear()}-`)).length, [counts, now]);
 
   const cell = almanacCell(width);
-  const yearShare = useYearShare();
+  const yearShare = useYearShare('card');
 
   const open = () => {
     haptic.press();
+    track('almanac_opened', { from: 'card' });
     navigate.push('/almanac');
   };
 
@@ -73,6 +75,7 @@ export function AlmanacCard() {
 
       <View style={styles.grid}>
         <AlmanacGrid
+          surface="card"
           days={month.days}
           cell={cell}
           onDay={(d) => {

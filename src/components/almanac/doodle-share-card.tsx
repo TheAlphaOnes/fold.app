@@ -43,19 +43,20 @@ export function DoodleShareCard({ doodle, serial, date, ref }: DoodleShareCardPr
   );
 }
 
-/** Captures the card and hands it to the share sheet. Never throws. */
+/** Captures the card and hands it to the share sheet; true if the sheet opened. Never throws. */
 export async function shareDoodleCard(
   ref: React.RefObject<React.ComponentRef<typeof View> | null>,
   title: string,
-): Promise<void> {
+): Promise<boolean> {
   try {
     const uri = await captureRef(ref, { format: 'png', quality: 1 });
-    if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(uri, { dialogTitle: title, mimeType: 'image/png' });
-    }
+    if (!(await Sharing.isAvailableAsync())) return false;
+    await Sharing.shareAsync(uri, { dialogTitle: title, mimeType: 'image/png' });
+    return true;
   } catch (error) {
     console.warn('Failed to share doodle', error);
     Alert.alert('Couldn’t share', 'Please try again.');
+    return false;
   }
 }
 
