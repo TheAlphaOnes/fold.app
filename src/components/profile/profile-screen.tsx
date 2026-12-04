@@ -14,11 +14,11 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { BackHandler, StyleSheet, View, ScrollView, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { BackHandler, Pressable, StyleSheet, View, ScrollView, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Settings as SettingsIcon } from 'lucide-react-native';
+import { ChevronRight, Settings as SettingsIcon } from 'lucide-react-native';
 
 import { useTheme } from '@/hooks/use-theme';
 import { useSettings } from '@/hooks/use-settings';
@@ -30,7 +30,7 @@ import { ThemedText } from '@/components/themed-text';
 import { AsciiArt } from '@/components/ascii-art';
 import { SYS_READY_ART } from '@/constants/ascii-art';
 import { DURATION, EASE_IN, EASE_OUT } from '@/constants/motion';
-import { ActivityGrid } from '@/components/activity-grid';
+import { AlmanacCard } from '@/components/almanac/almanac-card';
 import { FromYourPastCard } from '@/components/from-your-past-card';
 import { ContinuumCard } from '@/components/continuum/continuum-card';
 import { StoryBoardCard } from '@/components/profile/story-board-card';
@@ -40,6 +40,7 @@ import { ProfileAvatar } from '@/components/profile-avatar';
 import { CloseButton, RoundButton } from '@/components/round-button';
 import { TECalendar } from '@/components/te-calendar';
 import { track } from '@/services/analytics';
+import { haptic } from '@/services/haptics';
 import { toDayKey } from '@/utils/format-date';
 import { navigate } from '@/utils/navigation';
 
@@ -232,6 +233,30 @@ export default function ProfileScreen() {
               /* Time Machine Section */
               <View style={[styles.portfolioSection, { backgroundColor: elementBg, borderColor: borderColor }]}>
                 <TECalendar onSelect={(date) => navigate.push(`/time-machine?day=${toDayKey(date)}`)} />
+                <Pressable
+                  onPress={() => {
+                    haptic.press();
+                    track('calendar_opened', {});
+                    navigate.push('/calendar');
+                  }}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.allMonths, { borderTopColor: borderColor, opacity: pressed ? 0.6 : 1 }]}
+                >
+                  <ThemedText style={[styles.allMonthsText, { color: theme.text }]}>all months</ThemedText>
+                  <ChevronRight size={16} color={theme.textMuted} />
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    haptic.press();
+                    track('gallery_opened', {});
+                    navigate.push('/gallery');
+                  }}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.allMonths, { borderTopColor: borderColor, opacity: pressed ? 0.6 : 1 }]}
+                >
+                  <ThemedText style={[styles.allMonthsText, { color: theme.text }]}>gallery</ThemedText>
+                  <ChevronRight size={16} color={theme.textMuted} />
+                </Pressable>
               </View>
             ) : (
               <CalendarSkeleton />
@@ -239,7 +264,7 @@ export default function ProfileScreen() {
           </View>
 
           <View>
-            {mounted.activity && dayCounts !== null ? <ActivityGrid /> : <ActivitySkeleton />}
+            {mounted.activity && dayCounts !== null ? <AlmanacCard /> : <ActivitySkeleton />}
           </View>
 
           <View onLayout={(event) => setWallTop(event.nativeEvent.layout.y)}>
@@ -312,6 +337,8 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     paddingBottom: 40,
   },
+  allMonths: { height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, borderTopWidth: 1 },
+  allMonthsText: { fontFamily: 'JetBrainsMono-Medium', fontSize: 13, lineHeight: 20 },
   portfolioSection: {
     marginBottom: 24,
     borderWidth: 1,

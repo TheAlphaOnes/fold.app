@@ -1,4 +1,4 @@
-/** A stamp: a photo taken somewhere, kept as proof you were there. */
+/** A stamp: a photo taken somewhere (now, or from the gallery), kept as proof you were there. */
 export interface Stamp {
   id: number;
   /** The cropped square photo (local file). */

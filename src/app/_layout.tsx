@@ -27,8 +27,7 @@ LogBox.ignoreLogs([
   'Network error while fetching PostHog'
 ]);
 import { ProgressionSync } from "@/components/progression-sync";
-import { StampWidgetSync } from "@/widgets/stamp-widget-sync";
-import { configureNotifications } from "@/services/reminders.service";
+import { WidgetSync } from "@/widgets/widget-sync";
 import { useProgressionStore } from "@/hooks/use-progression";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import {
@@ -84,13 +83,10 @@ import { usePhonePortraitLock } from "@/hooks/use-phone-portrait-lock";
 import { useProfileDataSync } from "@/hooks/use-profile-data";
 import { loadThumbnailIndex } from "@/hooks/use-video-thumbnail";
 import { MemoryActionsHost } from "@/components/memory-actions-host";
-import { CelebrationHost } from "@/components/celebration-host";
 import { ShareIntakeHost } from "@/components/share-intake-host";
 
 SplashScreen.preventAutoHideAsync();
 
-// Moment reminders that arrive while Fold is open still show as a banner.
-configureNotifications();
 
 function RootLayoutNav() {
   const [dbReady, setDbReady] = useState(false);
@@ -151,7 +147,7 @@ function RootLayoutNav() {
   // Profile data loads in the background, so opening the profile never waits.
   useProfileDataSync(isAppReady);
   // Not during the Field Guide: its first steps would sit under the prompts.
-  useStartupPermissions(isAppReady && segments[0] !== "guide");
+  useStartupPermissions(isAppReady);
 
   const BaseTheme = isDark ? DarkTheme : DefaultTheme;
   const FoldTheme = {
@@ -201,7 +197,7 @@ function RootLayoutNav() {
   useEffect(() => {
     if (isAppReady) {
       const inOnboarding = segments[0] === "onboarding";
-      const isAllowedDuringOnboarding = inOnboarding || segments[0] === "compose" || segments[0] === "memory" || segments[0] === "guide";
+      const isAllowedDuringOnboarding = inOnboarding || segments[0] === "compose" || segments[0] === "memory";
       
       if (!settings.hasOnboarded && !isAllowedDuringOnboarding) {
         setTimeout(() => {
@@ -229,13 +225,6 @@ function RootLayoutNav() {
             <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="index" />
               <Stack.Screen name="onboarding" />
-              <Stack.Screen
-                name="guide"
-                options={{
-                  headerShown: false,
-                  animation: "slide_from_right",
-                }}
-              />
               <Stack.Screen
                 name="compose"
                 options={{
@@ -283,14 +272,12 @@ function RootLayoutNav() {
               />
             </Stack>
             <ProgressionSync />
-            {/* Keeps the Today's Stamp home screen widget in step with the journal. */}
-            <StampWidgetSync />
+            {/* Keeps registered widgets (src/widgets/surfaces.ts) in step with the journal. */}
+            <WidgetSync />
             {/* The hold menu for memory cards, one instance for the whole app. */}
             <MemoryActionsHost />
             {/* Receives shares from other apps; always mounted, whatever route the link lands on. */}
             <ShareIntakeHost />
-            {/* Dim + sparkle when a memory is saved or changed, anywhere. */}
-            <CelebrationHost />
           </AnimatedSplashScreen>
         </BiometricGate>
       </ThemeProvider>

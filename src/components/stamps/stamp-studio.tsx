@@ -47,9 +47,9 @@ import { useBottomInset } from '@/hooks/use-bottom-inset';
 import { useStamps } from '@/hooks/use-stamps';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/services/haptics';
-import { markGuideDone } from '@/services/guide-progress';
 import { groupByPlace, placeCount, type PlaceGroup } from '@/stamps/geometry';
 import type { Stamp } from '@/types/stamp';
+import { useStampSave } from '@/components/stamps/use-stamp-save';
 import { navigate } from '@/utils/navigation';
 
 /** The drawer's visible height when closed (above the home indicator): the title and just the tops of the fanned stamps. */
@@ -109,10 +109,6 @@ export default function StampStudio() {
     y.set(withSpring(open ? closedY : 0, SPRING));
     setOpen(!open);
   };
-
-  useEffect(() => {
-    if (open) markGuideDone('stampdrawer');
-  }, [open]);
 
   const start = useSharedValue(0);
   const drag = Gesture.Pan()
@@ -279,6 +275,15 @@ function Collection({ stamps, loaded, progress, open, justAdded, width, bottom, 
     transform: [{ translateY: (1 - progress.get()) * 60 }],
   }));
 
+  const stampSave = useStampSave();
+  // Holding a tile acts on the stamp it shows, the place's newest.
+  const showActions = (group: PlaceGroup<Stamp>) =>
+    Alert.alert(`${group.place} stamp`, undefined, [
+      { text: 'Save to photos', onPress: () => stampSave.save(group.newest, serials.get(group.newest.id)) },
+      { text: 'Remove', style: 'destructive', onPress: () => confirmRemove(group) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+
   const confirmRemove = (group: PlaceGroup<Stamp>) => {
     const remaining = group.stamps.length - 1;
     Alert.alert(
@@ -330,11 +335,12 @@ function Collection({ stamps, loaded, progress, open, justAdded, width, bottom, 
               index={index}
               landing={open && item.newest.id === justAdded}
               onOpen={() => navigate.push(`/stamps/map?id=${item.newest.id}`)}
-              onRemove={() => confirmRemove(item)}
+              onHold={() => showActions(item)}
             />
           )}
         />
       )}
+      {stampSave.element}
     </Animated.View>
   );
 }

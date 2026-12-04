@@ -37,6 +37,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/services/haptics';
 import { groupByPlace, placeCount, stampTilt, type PlaceGroup } from '@/stamps/geometry';
 import type { Stamp } from '@/types/stamp';
+import { useStampSave } from '@/components/stamps/use-stamp-save';
 import { navigate } from '@/utils/navigation';
 
 const EDGE = 16;
@@ -68,6 +69,15 @@ export default function StampCollection() {
   const tile = (width - EDGE * 2 - COLUMN_GAP) / 2;
   const openCamera = useGuardedPress(() => navigate.push('/stamps/camera'));
 
+
+  const stampSave = useStampSave();
+  // Holding a tile acts on the stamp it shows, the place's newest.
+  const showActions = (group: PlaceGroup<Stamp>) =>
+    Alert.alert(`${group.place} stamp`, undefined, [
+      { text: 'Save to photos', onPress: () => stampSave.save(group.newest, serials.get(group.newest.id)) },
+      { text: 'Remove', style: 'destructive', onPress: () => confirmRemove(group) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
 
   const confirmRemove = (group: PlaceGroup<Stamp>) => {
     const remaining = group.stamps.length - 1;
@@ -122,7 +132,7 @@ export default function StampCollection() {
               index={index}
               landing={item.newest.id === justAdded}
               onOpen={() => navigate.push(`/stamps/map?id=${item.newest.id}`)}
-              onRemove={() => confirmRemove(item)}
+              onHold={() => showActions(item)}
             />
           )}
         />
@@ -139,6 +149,7 @@ export default function StampCollection() {
           <ThemedText style={[styles.ctaText, { color: theme.background }]}>STAMP A PLACE</ThemedText>
         </Pressable>
       </Animated.View>
+      {stampSave.element}
     </View>
   );
 }
@@ -153,11 +164,11 @@ export interface StampTileProps {
   /** Just made: drops onto the sheet with a thud instead of rising in. */
   landing: boolean;
   onOpen: () => void;
-  onRemove: () => void;
+  onHold: () => void;
 }
 
 /** One place on the sheet, at its own tilt: its newest stamp, and how many it holds. */
-export function StampTile({ stamp, width, serial, index, count = 1, landing, onOpen, onRemove }: StampTileProps) {
+export function StampTile({ stamp, width, serial, index, count = 1, landing, onOpen, onHold }: StampTileProps) {
   const theme = useTheme();
   const drop = useSharedValue(landing ? 0 : 1);
   useEffect(() => {
@@ -180,11 +191,11 @@ export function StampTile({ stamp, width, serial, index, count = 1, landing, onO
           onPress={onOpen}
           onLongPress={() => {
             haptic.thud();
-            onRemove();
+            onHold();
           }}
           accessibilityRole="button"
           accessibilityLabel={count > 1 ? `${count} stamps from ${stamp.place}` : `Stamp from ${stamp.place}`}
-          accessibilityHint={count > 1 ? 'Shows the place on the map. Hold to remove this stamp.' : 'Shows it on the map. Hold to remove.'}
+          accessibilityHint={count > 1 ? 'Shows the place on the map. Hold to save or remove this stamp.' : 'Shows it on the map. Hold to save or remove.'}
           style={({ pressed }) => ({ transform: [{ rotate: `${tilt}deg` }, { scale: pressed ? 0.96 : 1 }] })}
         >
           <StampView imageUri={stamp.imageUri} place={stamp.place} createdAt={stamp.createdAt} width={width} serial={serial} />

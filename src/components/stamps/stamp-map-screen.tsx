@@ -18,7 +18,7 @@ import { StampMapView, type StampMapHandle } from '@/components/stamps/stamp-map
 import { useLocalSearchParams } from 'expo-router';
 import Animated, { Easing, FadeIn, FadeOut, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Trash2 } from 'lucide-react-native';
+import { Download, Trash2 } from 'lucide-react-native';
 
 import { CloseButton } from '@/components/round-button';
 import { StampView, STAMP_ASPECT } from '@/components/stamps/stamp-view';
@@ -30,8 +30,8 @@ import { useStamps } from '@/hooks/use-stamps';
 import { useTheme } from '@/hooks/use-theme';
 import { track } from '@/services/analytics';
 import { haptic } from '@/services/haptics';
-import { markGuideDone } from '@/services/guide-progress';
 import { placeCount, regionFor, UNSTAMPED_REGION } from '@/stamps/geometry';
+import { useStampSave } from '@/components/stamps/use-stamp-save';
 import type { Stamp } from '@/types/stamp';
 import { navigate } from '@/utils/navigation';
 
@@ -43,7 +43,6 @@ const HOVER_STAMP = 150;
 const FOCUS_ZOOM = 11;
 
 export default function StampMap() {
-  useEffect(() => markGuideDone('stampmap'), []);
   const theme = useTheme();
 
   const insets = useSafeAreaInsets();
@@ -114,6 +113,8 @@ export default function StampMap() {
     );
   };
 
+  const stampSave = useStampSave();
+
   const header = (
     <Animated.View entering={fadeIn(200)} style={[styles.topBar, { paddingTop: insets.top + 6 }]} pointerEvents="box-none">
       <CloseButton accessibilityLabel="Close map" />
@@ -161,7 +162,7 @@ export default function StampMap() {
 
       {stamps.length > 0 && (
         <View style={[styles.bottom, { paddingBottom: bottomInset + 10 }]} pointerEvents="box-none">
-          {selected && <HoverStamp key={selected.id} stamp={selected} serial={serials.get(selected.id)} onRemove={() => confirmRemove(selected)} />}
+          {selected && <HoverStamp key={selected.id} stamp={selected} serial={serials.get(selected.id)} onSave={() => stampSave.save(selected, serials.get(selected.id))} onRemove={() => confirmRemove(selected)} />}
           <Animated.View entering={riseIn(340, 160, 14)}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
               {stamps.map((s) => (
@@ -180,14 +181,18 @@ export default function StampMap() {
           </Animated.View>
         </View>
       )}
+      {stampSave.element}
     </View>
   );
 }
 
 /** The selected stamp, floating over the map with a slow bob and sway. */
-function HoverStamp({ stamp, serial, onRemove }: { stamp: Stamp; serial?: number; onRemove: () => void }) {
+function HoverStamp({ stamp, serial, onSave, onRemove }: { stamp: Stamp; serial?: number; onSave: () => void; onRemove: () => void }) {
   const theme = useTheme();
   const reduced = useReducedMotion();
+  const [armed, setArmed] = useState(false);
+  // A different stamp on show starts without the option.
+  useEffect(() => setArmed(false), [stamp.id]);
   const bob = useSharedValue(0);
   useEffect(() => {
     if (reduced) return;
@@ -199,20 +204,56 @@ function HoverStamp({ stamp, serial, onRemove }: { stamp: Stamp; serial?: number
   }));
   return (
     <Animated.View entering={FadeIn.duration(260)} exiting={FadeOut.duration(160)} style={[styles.hover, { height: HOVER_STAMP * STAMP_ASPECT + 16 + 38 }]} pointerEvents="box-none">
-      {/* The stamp is part of the map's picture; only the chip beneath it is pressable. */}
-      <Animated.View style={float} pointerEvents="none">
-        <StampView imageUri={stamp.imageUri} place={stamp.place} createdAt={stamp.createdAt} width={HOVER_STAMP} serial={serial} />
-      </Animated.View>
-      <Animated.View entering={FadeIn.duration(240).delay(120)}>
-        <Pressable
-          onPress={onRemove}
-          accessibilityRole="button"
-          accessibilityLabel={`Remove the ${stamp.place} stamp`}
-          style={[styles.removeChip, { backgroundColor: theme.background + 'E6', borderColor: theme.border }]}
-        >
-          <Trash2 size={15} color={theme.text} />
-        </Pressable>
-      </Animated.View>
+      {/* Hold the stamp to bring up Save and Remove; a tap puts them away again. */}
+      <Pressable
+        onLongPress={() => {
+          haptic.thud();
+          setArmed(true);
+        }}
+        onPress={() => setArmed(false)}
+        delayLongPress={380}
+        accessibilityRole="button"
+        accessibilityLabel={`${stamp.place} stamp`}
+        accessibilityHint="Hold to save or remove it"
+        accessibilityActions={[{ name: 'longpress', label: 'Show save and remove' }]}
+        onAccessibilityAction={() => setArmed(true)}
+      >
+        <Animated.View style={float}>
+          <StampView imageUri={stamp.imageUri} place={stamp.place} createdAt={stamp.createdAt} width={HOVER_STAMP} serial={serial} />
+        </Animated.View>
+      </Pressable>
+      {/* The slot is always reserved, so the stamp never jumps when they appear. */}
+      <View style={styles.removeSlot}>
+        {armed && (
+          <Animated.View entering={riseIn(220, 0, 6)} exiting={FadeOut.duration(120)} style={styles.chips}>
+            <Pressable
+              onPress={() => {
+                setArmed(false);
+                haptic.tap();
+                onSave();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Save the ${stamp.place} stamp to photos`}
+              style={[styles.removeChip, { backgroundColor: theme.background + 'E6', borderColor: theme.border }]}
+            >
+              <Download size={14} color={theme.text} />
+              <ThemedText style={[styles.removeText, { color: theme.text }]}>SAVE</ThemedText>
+            </Pressable>
+            <Pressable
+              onPress={() => {
+                setArmed(false);
+                onRemove();
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove the ${stamp.place} stamp`}
+              style={[styles.removeChip, { backgroundColor: theme.background + 'E6', borderColor: theme.border }]}
+            >
+              <Trash2 size={14} color={theme.text} />
+              <ThemedText style={[styles.removeText, { color: theme.text }]}>REMOVE</ThemedText>
+            </Pressable>
+          </Animated.View>
+        )}
+      </View>
     </Animated.View>
   );
 }
@@ -229,6 +270,9 @@ const styles = StyleSheet.create({
   ctaText: { fontFamily: 'JetBrainsMono-Bold', fontSize: 12, letterSpacing: 2 },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   hover: { alignItems: 'center', justifyContent: 'flex-end', marginBottom: 14 },
-  removeChip: { marginTop: 8, width: 30, height: 30, borderRadius: 15, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  removeSlot: { height: 38, marginTop: 16, alignItems: 'center', justifyContent: 'center' },
+  chips: { flexDirection: 'row', gap: 8 },
+  removeChip: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 34, paddingHorizontal: 14, borderRadius: 17, borderWidth: 1 },
+  removeText: { fontFamily: 'JetBrainsMono-Bold', fontSize: 11, letterSpacing: 1.5 },
   strip: { paddingHorizontal: 16, paddingTop: 12, gap: 12, alignItems: 'flex-end' },
 });

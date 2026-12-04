@@ -1,0 +1,90 @@
+/**
+ * DoodleSpotlight — one earned doodle, large. The card pops in and the
+ * doodle draws itself stroke by stroke (the canvas engine's own draw-in,
+ * which a single doodle can afford), then keeps its boil. Below it: its
+ * serial and name, the date it was earned, a way into that day, and a
+ * share button: the doodle set on Fold's hatch with the crane in the
+ * corner, captured as an image. Tap outside to close.
+ */
+
+import React, { useMemo, useRef, useState } from 'react';
+import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+
+import { DoodleView } from '@/canvas/render/doodle-view';
+import type { DoodleLayer } from '@/canvas/types';
+import { DoodleCard, doodleCardArt } from '@/components/almanac/doodle-card';
+import { DoodleShareCard, shareDoodleCard } from '@/components/almanac/doodle-share-card';
+import type { AlmanacDay } from '@/doodles/almanac';
+import { DOODLES, serialOf } from '@/doodles/library';
+import { hueOf, strokeHex } from '@/doodles/palette';
+import { track } from '@/services/analytics';
+import { haptic } from '@/services/haptics';
+import { longDate } from '@/widgets/model';
+
+interface DoodleSpotlightProps {
+  day: AlmanacDay | null;
+  onClose: () => void;
+  onOpenDay: (day: AlmanacDay) => void;
+}
+
+export function DoodleSpotlight({ day, onClose, onOpenDay }: DoodleSpotlightProps) {
+  const { width } = useWindowDimensions();
+  const size = doodleCardArt(width);
+  const doodle = day ? DOODLES[day.slot] : null;
+  const shareRef = useRef<React.ComponentRef<typeof View>>(null);
+  const [sharing, setSharing] = useState(false);
+  const kept = day ? `kept ${longDate(new Date(`${day.key}T12:00:00`).getTime())}` : '';
+
+  const share = async () => {
+    if (sharing || !doodle) return;
+    setSharing(true);
+    haptic.tap();
+    try {
+      if (await shareDoodleCard(shareRef, `Share ${doodle.name}`)) track('doodle_shared', { surface: 'spotlight' });
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  const layer = useMemo<DoodleLayer | null>(() => {
+    if (!doodle) return null;
+    const hue = hueOf(doodle.strokes);
+    return {
+      id: `spotlight-${doodle.name}`,
+      kind: 'doodle',
+      x: 0.5,
+      y: 0.5,
+      scale: 0.8,
+      rotation: 0,
+      color: null,
+      width: 0.022,
+      strokes: doodle.strokes.map((s) => ({ points: s.points, color: strokeHex(s.ink, hue) })),
+    };
+  }, [doodle]);
+
+  return (
+    <Modal visible={day !== null} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close">
+        {day && doodle && layer && (
+          <DoodleCard
+            name={doodle.name}
+            serial={serialOf(day.slot)}
+            note={kept}
+            art={<DoodleView layer={layer} width={size} moving />}
+            action={{ label: 'open this day', onPress: () => onOpenDay(day) }}
+            onShare={share}
+            sharing={sharing}
+          />
+        )}
+      </Pressable>
+      {/* The share image, laid out off screen and captured on demand. */}
+      {day && doodle && (
+        <DoodleShareCard ref={shareRef} doodle={doodle} serial={serialOf(day.slot)} date={kept} />
+      )}
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.6)' },
+});

@@ -27,6 +27,20 @@ export async function lookupLocation(): Promise<FoundPlace | null> {
   }
 }
 
+/** The place at a position, named as everywhere else; null when it can't be. Never throws. */
+export async function placeAt(latitude: number, longitude: number): Promise<FoundPlace | null> {
+  try {
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    if (status !== 'granted') return null;
+    const [place] = await Location.reverseGeocodeAsync({ latitude, longitude });
+    const name = place ? place.city || place.subregion || place.region || place.country || undefined : undefined;
+    return name ? { name, country: place?.country ?? undefined, lat: latitude, lng: longitude } : null;
+  } catch (error) {
+    console.warn('Failed to name a place', error);
+    return null;
+  }
+}
+
 /**
  * The quickest fix there is: the phone's last known position, named. Lets a
  * screen show the place at once while lookupLocation gets a fresh fix.

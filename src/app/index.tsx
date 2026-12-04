@@ -14,6 +14,7 @@ import Animated, {
   type SharedValue
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { track } from '@/services/analytics';
 import { useTheme } from '@/hooks/use-theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GrainBackground } from '@/components/grain-background';
@@ -23,7 +24,6 @@ import { LogoUploadFlight } from '@/components/logo-upload-flight';
 import { useJournalStore } from '@/hooks/use-journal';
 import type { Composition } from '@/types/journal';
 import { useFocusEffect, useIsFocused, Redirect } from 'expo-router';
-import { EmptyState } from '@/components/empty-state';
 import { User, Book } from 'lucide-react-native';
 import { captureRef } from 'react-native-view-shot';
 import * as Sharing from 'expo-sharing';
@@ -32,10 +32,7 @@ import { KeyCaption } from '@/components/home/key-caption';
 import { unlearnedGestures, type KeyGesture } from '@/home/key-hints';
 import { RecordingOverlay } from '@/components/recording-overlay';
 import { useQuickCapture } from '@/hooks/use-quick-capture';
-import { useFulfilPhotoRequest } from '@/hooks/use-capture-request';
-import { FieldGuideTab } from '@/components/field-guide-tab';
 import { EdgeTab } from '@/components/edge-tab';
-import { InkGain } from '@/components/ink-gain';
 import { ProfileLayer } from '@/components/profile/profile-layer';
 import { useProfileVisibility } from '@/hooks/use-profile-visibility';
 
@@ -49,7 +46,9 @@ import { CarouselItem } from '@/components/carousel-item';
 import { DateSeparator, DATE_SEPARATOR_HEIGHT } from '@/components/date-separator';
 import { TimelinePlaceholder } from '@/components/timeline-placeholder';
 import { buildTimelineRows, keptToday, memoryIndexNearOffset, type TimelineRow } from '@/utils/timeline';
-import { TodayCard } from '@/components/home/today-card';
+import { DoodleReveal } from '@/components/home/doodle-reveal';
+import { TodayPage } from '@/components/home/today-page';
+import { useDoodleReveal } from '@/hooks/use-doodle-reveal';
 import { haptic } from '@/services/haptics';
 import { navigate } from '@/utils/navigation';
 
@@ -59,7 +58,6 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const {
     timelineSpine,
-    timelineKey,
     hydratedById,
     hydrationVersion,
     refresh,
@@ -70,19 +68,22 @@ export default function HomeScreen() {
   } = useJournalStore();
   const hydratedRef = useRef(hydratedById);
   hydratedRef.current = hydratedById;
-  const timelineError = useJournalStore((state) => state.error);
   
   const quickCapture = useQuickCapture();
-  // A tapped moment reminder lands here and goes straight to the camera.
-  useFulfilPhotoRequest(quickCapture.capturePhoto);
 
   const { settings, updateSetting } = useSettingsStore();
   const isFocused = useIsFocused();
+  // The profile is a layer over home, not a route, so home stays focused under it.
+  const profileOpen = useProfileVisibility((state) => state.open);
+  const [todayCentred, setTodayCentred] = useState(true);
 
+  // The doodle reveal plays on home after the first memory kept on a day.
+  useDoodleReveal();
   // ─── Teaching the orange key ───────────────────────────────────────────
   const unlearned = unlearnedGestures(settings.keyGesturesUsed);
   const [keyDemo, setKeyDemo] = useState<{ gesture: KeyGesture; n: number } | null>(null);
   const markKeyGesture = (gesture: KeyGesture) => {
+    track('key_used', { gesture });
     if (!settings.keyGesturesUsed[gesture]) updateSetting('keyGesturesUsed', { ...settings.keyGesturesUsed, [gesture]: true });
   };
   
@@ -99,14 +100,10 @@ export default function HomeScreen() {
       settings.timelineMode,
       snapInterval,
       DATE_SEPARATOR_HEIGHT,
-      // Today's page leads while nothing is kept yet today (and is all there is before the first memory).
+      // Today's page leads only while nothing is kept yet today.
       !keptToday(timelineSpine),
     );
   }, [timelineSpine, settings.timelineMode, snapInterval]);
-  const [todayCentred, setTodayCentred] = useState(true);
-  // The today card's camera runs only while it's centred and home is in front.
-  const todayLive = todayCentred && isFocused;
-  const { captureVideo } = quickCapture;
 
   
   // Ensure we are viewing today's data on the home screen
@@ -297,7 +294,11 @@ export default function HomeScreen() {
     if (item.type === 'today') {
       return (
         <View style={{ height: snapInterval, alignItems: 'center', justifyContent: 'center' }}>
-          <TodayCard width={width - 32} height={cardHeight} active={todayLive} onRecordVideo={captureVideo} />
+          <TodayPage
+            width={width}
+            height={snapInterval}
+            active={todayCentred && isFocused && !profileOpen}
+          />
         </View>
       );
     }
@@ -314,7 +315,7 @@ export default function HomeScreen() {
         scrollY={scrollY}
       />
     );
-  }, [snapInterval, cardHeight, scrollY, width, todayLive, captureVideo]);
+  }, [snapInterval, cardHeight, scrollY, width, todayCentred, isFocused, profileOpen]);
 
   return (
     // Clean background
@@ -325,45 +326,38 @@ export default function HomeScreen() {
       <EdgeTab slot={0} onPress={() => useProfileVisibility.getState().openProfile()} accessibilityLabel="Profile">
         <User size={16} color={theme.text} strokeWidth={2.5} />
       </EdgeTab>
-      <InkGain />
 
-      <FieldGuideTab />
-
-      {(timelineKey !== null || timelineError) && timelineData.items.length === 0 ? (
-        <EmptyState />
-      ) : timelineData.items.length > 0 ? (
-        <Animated.FlatList
-          ref={listRef}
-          key={settings.timelineMode}
-          data={timelineData.items}
-          extraData={`${hydrationVersion}-${todayLive}`}
-          inverted={true}
-          keyExtractor={(item) => item.id}
-          renderItem={renderItem}
-          showsVerticalScrollIndicator={false}
-          snapToOffsets={timelineData.snapOffsets}
-          decelerationRate="fast"
-          disableIntervalMomentum
-          windowSize={5}
-          initialNumToRender={3}
-          maxToRenderPerBatch={3}
-          updateCellsBatchingPeriod={50}
-          removeClippedSubviews={Platform.OS === 'android'}
-          contentInsetAdjustmentBehavior="never"
-          automaticallyAdjustContentInsets={false}
-          onScroll={scrollHandler}
-          scrollEventThrottle={16}
-          viewabilityConfig={viewabilityConfig}
-          onViewableItemsChanged={onViewableItemsChanged}
-          // Center cards perfectly in the absolute physical screen.
-          // Because the list is inverted, paddingTop is applied at the visual bottom and paddingBottom at the visual top.
-          // We use symmetricPadding for both to ensure every card perfectly snaps to the physical center of the screen.
-          contentContainerStyle={{
-            paddingBottom: symmetricPadding, // visual top
-            paddingTop: symmetricPadding, // visual bottom
-          }}
-        />
-      ) : null}
+      <Animated.FlatList
+        ref={listRef}
+        key={settings.timelineMode}
+        data={timelineData.items}
+        extraData={hydrationVersion}
+        inverted={true}
+        keyExtractor={(item) => item.id}
+        renderItem={renderItem}
+        showsVerticalScrollIndicator={false}
+        snapToOffsets={timelineData.snapOffsets}
+        decelerationRate="fast"
+        disableIntervalMomentum
+        windowSize={5}
+        initialNumToRender={3}
+        maxToRenderPerBatch={3}
+        updateCellsBatchingPeriod={50}
+        removeClippedSubviews={Platform.OS === 'android'}
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustContentInsets={false}
+        onScroll={scrollHandler}
+        scrollEventThrottle={16}
+        viewabilityConfig={viewabilityConfig}
+        onViewableItemsChanged={onViewableItemsChanged}
+        // Center cards perfectly in the absolute physical screen.
+        // Because the list is inverted, paddingTop is applied at the visual bottom and paddingBottom at the visual top.
+        // We use symmetricPadding for both to ensure every card perfectly snaps to the physical center of the screen.
+        contentContainerStyle={{
+          paddingBottom: symmetricPadding, // visual top
+          paddingTop: symmetricPadding, // visual bottom
+        }}
+      />
 
       {/* Floating bottom bar with Date and Add Button */}
       <View
@@ -416,6 +410,11 @@ export default function HomeScreen() {
         onSave={quickCapture.saveRecording}
         onDiscard={quickCapture.discardRecording}
       />
+
+      {/* Today's earned doodle, opened large from its card. */}
+
+      {/* The moment a day's doodle is earned. */}
+      <DoodleReveal />
     </View>
   );
 }

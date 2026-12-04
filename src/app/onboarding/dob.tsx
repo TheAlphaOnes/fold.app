@@ -9,6 +9,7 @@ import { ThemedText } from '@/components/themed-text';
 import { fadeIn } from '@/constants/motion';
 import { useSettingsStore } from '@/hooks/use-settings';
 import { useTheme } from '@/hooks/use-theme';
+import { track } from '@/services/analytics';
 import { haptic } from '@/services/haptics';
 import { isValidDob, parseDob } from '@/utils/dob';
 import { goBack, navigate } from '@/utils/navigation';
@@ -47,11 +48,10 @@ export default function OnboardingDobScreen() {
   const handleNext = async () => {
     if (!isValid || !name) return;
     Keyboard.dismiss();
-    // Saved now, so the tour step can never lose them; onboarding itself is
-    // marked done on the next step.
     await updateSetting('name', name.trim());
     await updateSetting('dob', dob);
-    navigate.push('/onboarding/basics');
+    track('onboarding_birthday_entered', {});
+    navigate.push('/onboarding/intro');
   };
 
   if (!hasName) return null;

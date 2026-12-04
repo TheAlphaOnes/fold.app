@@ -20,7 +20,6 @@ import { useShareCard } from '@/components/share-card-host';
 import { DigitalAshOverlay } from '@/components/digital-ash-overlay';
 import { goBack, navigate } from '@/utils/navigation';
 import { saveToGallery } from '@/services/media-save.service';
-import { markGuideDone } from '@/services/guide-progress';
 
 /**
  * A memory, opened as a gallery: swipe through its words, photos, videos
@@ -29,7 +28,7 @@ import { markGuideDone } from '@/services/guide-progress';
  * as card exports the designed 9:16 canvas.
  */
 export default function MemoryDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, media } = useLocalSearchParams<{ id: string; media?: string }>();
 
   // Search allCompositions (full timeline) first, then fall back to compositions (On-This-Day).
   // This ensures memories from any date resolve, not just today's.
@@ -77,7 +76,8 @@ export default function MemoryDetailScreen() {
   const insets = useSafeAreaInsets();
   const [isShareMenuVisible, setIsShareMenuVisible] = useState(false);
   const [isStoryPickerVisible, setIsStoryPickerVisible] = useState(false);
-  const [page, setPage] = useState(0);
+  // Opens on a given photo when asked to (the gallery), else on the first page.
+  const [turnedTo, setPage] = useState<number | null>(null);
   const focused = useIsFocused();
 
   const { removeComposition, toggleStoryId } = useJournalStore();
@@ -116,6 +116,8 @@ export default function MemoryDetailScreen() {
 
   const shareFlow = useShareCard();
   const slides = composition ? gallerySlides(composition) : [];
+  const asked = media ? slides.findIndex((s) => s.type === 'media' && s.media.id === media) : 0;
+  const page = turnedTo ?? Math.max(0, asked);
   const current = slides[Math.min(page, Math.max(0, slides.length - 1))];
   // Save and Share Original act on the page showing.
   const currentMedia = current?.type === 'media' ? current.media : undefined;
@@ -167,10 +169,7 @@ export default function MemoryDetailScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
 
-      <MemoryGallery slides={slides} width={width} height={height} index={page} focused={focused} onIndexChange={(next) => {
-        setPage(next);
-        if (next > 0) markGuideDone('pages');
-      }} />
+      <MemoryGallery slides={slides} width={width} height={height} index={page} focused={focused} onIndexChange={setPage} />
 
       {/* Top Action Bar */}
       <View style={[styles.topActionBar, { top: insets.top + 16 }]}>

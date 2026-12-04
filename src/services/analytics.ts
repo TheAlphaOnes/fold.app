@@ -4,7 +4,7 @@
  * Every event is declared in `AnalyticsEvents` below, so names and
  * properties are typed at each call site and the whole catalogue reads in
  * one screen. The client is created here, outside React, so stores and
- * services (the journal, ink, reminders) can report too; the provider in
+ * services (the journal, ink) can report too; the provider in
  * the root layout reuses this same instance.
  *
  * Privacy rules, enforced by what the catalogue allows:
@@ -41,7 +41,6 @@ export type CaptureSource = 'compose' | 'camera' | 'voice_hold' | 'share_extensi
 
 export type TextLengthBucket = '0' | '1-40' | '41-200' | '201-1000' | '1000+';
 
-export type NotificationPermission = 'granted' | 'denied' | 'undetermined';
 
 export interface MemoryShape {
   content_type: 'text' | 'media' | 'text_media';
@@ -66,14 +65,14 @@ export interface AnalyticsEvents {
   // Onboarding funnel
   onboarding_started: Record<string, never>;
   onboarding_name_entered: Record<string, never>;
-  onboarding_completed: { age_range: string | null; took_tour: boolean };
+  onboarding_birthday_entered: Record<string, never>;
+  /** Tapped the waiting doodle on the last step. */
+  onboarding_doodle_revealed: Record<string, never>;
+  onboarding_completed: { age_range: string | null };
 
   // Memories
   memory_created: MemoryShape & {
     source: CaptureSource;
-    /** Opened from a moment reminder within the last few minutes. */
-    via_reminder: boolean;
-    reminder_nudge: string | null;
     backdated: boolean;
     moment: MomentId;
     hour_of_day: number;
@@ -93,10 +92,30 @@ export interface AnalyticsEvents {
   // Progress
   ink_earned: { points: number; month_total: number; record: number; is_record_month: boolean; streak: number };
   streak_extended: { streak: number; is_best: boolean };
-  achievement_shared: { streak: number; ink: number };
+  /** Any use of home's orange key. */
+  key_used: { gesture: 'tap' | 'hold' | 'swipe' };
+
+  /** Tapped a sheet on home's paper pile. */
+  pile_used: { action: 'memory' | 'today' };
+
+  // Doodles and the almanac
+  doodle_earned: { first: boolean };
+  doodle_opened: { surface: 'card' | 'year' };
+  /** The share sheet was opened and closed; the system doesn't say whether it was sent. */
+  doodle_shared: { surface: 'spotlight' | 'reveal' };
+  almanac_opened: { from: 'card' | 'reveal' };
+  year_shared: { kept: number; surface: 'card' | 'year' };
+
+  gallery_opened: Record<string, never>;
+  calendar_opened: Record<string, never>;
+
+  // Songs: where a choice came from, never the song or the search
+  music_picker_opened: Record<string, never>;
+  song_chosen: { from: 'for_you' | 'search' | 'saved'; position: number };
 
   // Stamps — places only as counts and a yes/no; never a place name.
-  stamp_made: { new_place: boolean; serial: number; place_count: number };
+  stamp_made: { source: 'camera' | 'gallery'; new_place: boolean; serial: number; place_count: number };
+  stamp_saved: Record<string, never>;
   stamp_removed: { remaining: number };
   stamp_map_opened: { stamp_count: number; place_count: number; focus: 'journey' | 'stamp' };
   stamp_used_on_memory: Record<string, never>;
@@ -111,14 +130,9 @@ export interface AnalyticsEvents {
   story_deleted: Record<string, never>;
   story_memory_toggled: { added: boolean };
 
-  // Reminders
-  notification_permission: { status: NotificationPermission; prompted: boolean };
-  startup_permissions: { notifications: boolean; camera: boolean; microphone: boolean; photos: boolean; location: boolean };
-  reminder_opened: { moment: MomentId; nudge: string; tone: 'plain' | 'playful' };
+  // Permissions
+  startup_permissions: { microphone: boolean; photos: boolean; location: boolean };
 
-  // Field guide
-  guide_step_completed: { step: string; completed_count: number };
-  guide_reset: Record<string, never>;
 
   // Settings & support
   setting_changed: { setting: string; value: string | number | boolean };
@@ -190,27 +204,6 @@ export function registerSuperProperties(properties: PersonProperties): void {
 /** Undoes an opt-out an earlier build may have stored on the device. */
 export function optInAnalytics(): void {
   void posthog.optIn();
-}
-
-// ---------------------------------------------------------------------------
-// Reminder attribution
-// ---------------------------------------------------------------------------
-
-/** How long after tapping a reminder a saved memory still counts as its result. */
-const REMINDER_ATTRIBUTION_MS = 10 * 60 * 1000;
-let reminderTap: { nudge: string; at: number } | null = null;
-
-/** Call when a reminder is tapped; the next memory saved soon after credits it. */
-export function noteReminderTap(nudge: string): void {
-  reminderTap = { nudge, at: Date.now() };
-}
-
-/** The reminder behind the memory being saved now, if any. Consumed once. */
-export function takeReminderAttribution(): string | null {
-  const tap = reminderTap;
-  reminderTap = null;
-  if (!tap || Date.now() - tap.at > REMINDER_ATTRIBUTION_MS) return null;
-  return tap.nudge;
 }
 
 // ---------------------------------------------------------------------------

@@ -12,6 +12,9 @@
  *      to its size on a slight arc; it lands there once, and the viewfinder
  *      comes back.
  *
+ * The gallery button makes a stamp from a photo already taken, with the
+ * photo's own place and date.
+ *
  * The place shows at once from the last known position and is refined in
  * the background, so the shutter never waits on GPS. A stamp is proof of a
  * place, so without location it explains how to turn it on.
@@ -20,16 +23,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Linking, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useCameraPermissions, type CameraType, type CameraView } from 'expo-camera';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { ImageManipulator, SaveFormat, type ImageRef } from 'expo-image-manipulator';
+import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { ClipPath, Defs, G, Path } from 'react-native-svg';
-import { SwitchCamera } from 'lucide-react-native';
+import { Images, SwitchCamera } from 'lucide-react-native';
 
 import { stampOutline } from '@/canvas/render/stamp-outline';
 import { CameraSurface } from '@/components/camera/camera-surface';
-import { takeShotAsShown } from '@/components/camera/shot-as-shown';
+import { exifRotation, takeShotAsShown } from '@/components/camera/shot-as-shown';
 import { RoundButton } from '@/components/round-button';
 import { Postmark, StampView, STAMP_ASPECT, stampPerforation } from '@/components/stamps/stamp-view';
 import { ThemedText } from '@/components/themed-text';
@@ -39,9 +43,9 @@ import { useTheme } from '@/hooks/use-theme';
 import { hatchPath } from '@/utils/hatch';
 import { track, trackError } from '@/services/analytics';
 import { haptic } from '@/services/haptics';
-import { markGuideDone } from '@/services/guide-progress';
-import { lastKnownPlace, lookupLocation, type FoundPlace } from '@/services/location.service';
+import { lastKnownPlace, lookupLocation, placeAt, type FoundPlace } from '@/services/location.service';
 import { formatSerial, isNewPlace, placeCount } from '@/stamps/geometry';
+import { centreCrop, photoOrigin } from '@/stamps/photo-origin';
 import { goHome } from '@/utils/navigation';
 
 /** The stamp's widest, as a share of the screen. */
@@ -86,7 +90,7 @@ export function StampCamera({ active, topInset, bottomInset, landing }: StampCam
   const theme = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
-  const preview = useRef<View>(null);
+  const preview = useRef<React.ComponentRef<typeof View>>(null);
   const [facing, setFacing] = useState<CameraType>('back');
   const [place, setPlace] = useState<PlaceState>('finding');
   // The fresh fix, for a shot taken before it arrived.
@@ -130,6 +134,65 @@ export function StampCamera({ active, topInset, bottomInset, landing }: StampCam
       runOnJS(setZoom)(next);
     });
 
+  /** Saves a cut photo as a stamp and starts its reveal. */
+  const press = async (image: ImageRef, at: FoundPlace & { name: string }, createdAt: number, source: 'camera' | 'gallery') => {
+    const saved = await image.saveAsync({ compress: 0.86, format: SaveFormat.JPEG });
+    const dest = `${FileSystem.documentDirectory}stamp_${Date.now()}.jpg`;
+    await FileSystem.moveAsync({ from: saved.uri, to: dest });
+    const newPlace = isNewPlace(stamps, at.name);
+    // Numbers follow the date, so an old photo takes its place among them.
+    const serial = stamps.filter((s) => s.createdAt <= createdAt).length + 1;
+    await add({ imageUri: dest, place: at.name, country: at.country, latitude: at.lat, longitude: at.lng, createdAt });
+    track('stamp_made', { source, new_place: newPlace, serial, place_count: placeCount(stamps) + (newPlace ? 1 : 0) });
+    setMade({ uri: dest, place: at.name, createdAt, serial, newPlace });
+    setPhase('stamped');
+  };
+
+  /**
+   * A stamp from a photo already taken. The photo's own place and date are
+   * used; one that doesn't say where it was taken only gets the current
+   * place if the person says so.
+   */
+  const fromGallery = async () => {
+    if (phase !== 'aiming') return;
+    setPhase('shooting');
+    let stamped = false;
+    try {
+      const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], exif: true, quality: 1 });
+      const asset = picked.canceled ? undefined : picked.assets[0];
+      if (!asset) return;
+      const origin = photoOrigin(asset.exif, Date.now());
+      let at = origin.position ? await placeAt(origin.position.latitude, origin.position.longitude) : null;
+      if (!at?.name) {
+        const here = place !== 'finding' && place ? place : await freshPlace.current;
+        if (!here?.name) {
+          askForLocation();
+          return;
+        }
+        if (!(await confirmHere(here.name))) return;
+        at = here;
+      }
+      if (!at.name) return;
+
+      let photo = await ImageManipulator.manipulate(asset.uri).renderAsync();
+      // Some Androids decode the pixels sideways and leave the turn to EXIF.
+      if (photo.width > photo.height !== asset.width > asset.height) {
+        photo = await ImageManipulator.manipulate(photo).rotate(exifRotation(asset.exif?.Orientation)).renderAsync();
+      }
+      const image = await ImageManipulator.manipulate(photo).crop(centreCrop(photo, STAMP_ASPECT)).resize({ width: PHOTO_PX }).renderAsync();
+      camera.current?.pausePreview().catch(() => undefined);
+      haptic.press();
+      await press(image, { ...at, name: at.name }, origin.takenAt ?? Date.now(), 'gallery');
+      stamped = true;
+    } catch (error) {
+      trackError(error, 'stamp_gallery');
+      camera.current?.resumePreview().catch(() => undefined);
+      Alert.alert("Couldn't make the stamp", 'That photo could not be used. Try another one.');
+    } finally {
+      if (!stamped) setPhase('aiming');
+    }
+  };
+
   const shoot = async () => {
     if (phase !== 'aiming' || !camera.current) return;
     setPhase('shooting');
@@ -149,18 +212,18 @@ export function StampCamera({ active, topInset, bottomInset, landing }: StampCam
         return;
       }
       // The stamp is the window's part of exactly what was on screen.
-      const crop = { originX: Math.round(window.x * scale), originY: Math.round(window.y * scale), width: Math.round(window.width * scale), height: Math.round(window.height * scale) };
+      // Clamped to the frame: the viewfinder is measured, so on a phone whose
+      // camera view is shorter than the window the stamp can graze its edge.
+      const originX = Math.max(0, Math.round(window.x * scale));
+      const originY = Math.max(0, Math.round(window.y * scale));
+      const crop = {
+        originX,
+        originY,
+        width: Math.min(frame.width - originX, Math.round(window.width * scale)),
+        height: Math.min(frame.height - originY, Math.round(window.height * scale)),
+      };
       const image = await ImageManipulator.manipulate(frame).crop(crop).resize({ width: PHOTO_PX }).renderAsync();
-      const saved = await image.saveAsync({ compress: 0.86, format: SaveFormat.JPEG });
-      const dest = `${FileSystem.documentDirectory}stamp_${Date.now()}.jpg`;
-      await FileSystem.moveAsync({ from: saved.uri, to: dest });
-      const newPlace = isNewPlace(stamps, resolved.name);
-      const createdAt = Date.now();
-      markGuideDone('stampmake');
-      await add({ imageUri: dest, place: resolved.name, country: resolved.country, latitude: resolved.lat, longitude: resolved.lng, createdAt });
-      track('stamp_made', { new_place: newPlace, serial: stamps.length + 1, place_count: placeCount(stamps) + (newPlace ? 1 : 0) });
-      setMade({ uri: dest, place: resolved.name, createdAt, serial: stamps.length + 1, newPlace });
-      setPhase('stamped');
+      await press(image, { ...resolved, name: resolved.name }, Date.now(), 'camera');
     } catch (error) {
       trackError(error, 'stamp_capture');
       camera.current?.resumePreview().catch(() => undefined);
@@ -232,7 +295,10 @@ export function StampCamera({ active, topInset, bottomInset, landing }: StampCam
 
       {!revealing ? (
         <Animated.View entering={riseIn(320, 160, 12)} style={[styles.controls, { bottom: bottomInset + SHUTTER_LIFT }]}>
-          <View style={styles.side}>{zoom > 0.01 && <ThemedText style={[styles.zoom, { color: theme.text }]}>{(1 + zoom * 10).toFixed(1)}×</ThemedText>}</View>
+          <View style={styles.side}>
+            {zoom > 0.01 && <ThemedText style={[styles.zoom, { color: theme.text }]}>{(1 + zoom * 10).toFixed(1)}×</ThemedText>}
+            <RoundButton icon={Images} accessibilityLabel="Make a stamp from a photo" onPress={fromGallery} hitSlop={8} />
+          </View>
           <Pressable
             onPress={shoot}
             disabled={phase !== 'aiming'}
@@ -257,6 +323,16 @@ export function StampCamera({ active, topInset, bottomInset, landing }: StampCam
       )}
     </View>
   );
+}
+
+/** The photo doesn't say where it was taken: is it from here? */
+function confirmHere(name: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    Alert.alert(`Was this in ${name}?`, 'The photo does not say where it was taken. Fold can stamp it with where you are now.', [
+      { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+      { text: `Stamp ${name}`, onPress: () => resolve(true) },
+    ], { cancelable: true, onDismiss: () => resolve(false) });
+  });
 }
 
 function askForLocation() {
@@ -379,7 +455,7 @@ const styles = StyleSheet.create({
   placeText: { fontFamily: 'JetBrainsMono-Medium', fontSize: 12, letterSpacing: 2.5 },
   controls: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 32 },
   side: { width: 48, alignItems: 'center' },
-  zoom: { fontFamily: 'JetBrainsMono-Medium', fontSize: 12 },
+  zoom: { position: 'absolute', bottom: 42, fontFamily: 'JetBrainsMono-Medium', fontSize: 12 },
   shutter: { width: 76, height: 76, borderRadius: 38, borderWidth: 4, alignItems: 'center', justifyContent: 'center' },
   shutterInner: { width: 60, height: 60, borderRadius: 30 },
   verdict: { alignItems: 'center', marginTop: 28, gap: 6 },
